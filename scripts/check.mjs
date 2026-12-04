@@ -131,6 +131,37 @@ const ANCIENS = [
   }
   console.log('types de blocs : OK (inscription seul aiguillage des six points d\'entrée)');
 }
+// Saisie par bloc : 12-saisie.js ne teste que les types communs et ne vise aucun champ propre à un type (lot saisie-par-bloc,
+// ticket 06). Exceptions nommées, une fois chacune ; e.type est le type de l'événement, pas celui d'un bloc.
+{
+  const COMMUNS = ['table', 'list', 'check', 'cards'];
+  const EXCEPTIONS = [["app.addEventListener('paste'", 'image'], ['function collerPlage(', 'texte']];
+  const PREFIXES = /(?<![\w-])(mk|rt|zn|rd|st|map|ch|kb|tl|code|formule|img|q)-\w/;
+  const fautesSaisie = (src) => {
+    const fautes = [], vues = new Map();
+    let fonction = '';
+    src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).split('\n').forEach((brute, i) => {
+      if (/^\S/.test(brute)) fonction = brute;
+      const ligne = brute.replace(/(^|\s)\/\/\s.*$/, '');
+      const p = ligne.match(PREFIXES);
+      if (p) fautes.push(`12-saisie.js:${i + 1} : préfixe de champ propre à un type (${p[1]}-) : ${brute.trim()}`);
+      for (const m of ligne.matchAll(/(?<![\w$.])([\w$]+\.)?type\s*[!=]==?\s*'([^']*)'/g)) {
+        if (m[1] === 'e.' || COMMUNS.includes(m[2])) continue;
+        const ex = EXCEPTIONS.findIndex(([f, t]) => t === m[2] && fonction.startsWith(f) && /^b\.type\s*===/.test(m[0]));
+        if (ex >= 0 && !vues.has(ex)) { vues.set(ex, i); continue; }
+        fautes.push(`12-saisie.js:${i + 1} : test du type '${m[2]}' : ${brute.trim()}`);
+      }
+    });
+    return fautes;
+  };
+  const exprès = ["app.addEventListener('paste', function (e) {", "  if (b.type === 'image') x();", "  if (b.type === 'image') y();", '});',
+    'function f(el, b) {', "  if (b.type !== 'map') return;", "  var c = $('.kb-card', el);", '}'];
+  const attendues = fautesSaisie(exprès.join('\n')).map((f) => f.split(' ')[0]);
+  if (attendues.join() !== '12-saisie.js:3,12-saisie.js:6,12-saisie.js:7') throw new Error(`saisie par bloc : le garde-fou ne refuse plus les lignes fautives écrites exprès (${attendues.join(', ')})`);
+  const fautes = fautesSaisie(js('12-saisie.js'));
+  if (fautes.length) throw new Error(`saisie par bloc : la saisie propre à un type revient dans 12-saisie.js (l'inscrire avec son type)\n${fautes.join('\n')}`);
+  console.log('saisie par bloc : OK (12-saisie.js ne teste que table, list, check et cards, deux exceptions nommées)');
+}
 for (const f of readdirSync(new URL('../src/js/', import.meta.url)).filter((x) => x.endsWith('.js') && x !== '05-session.js')) {
   sansTextes(js(f)).split('\n').forEach((ligne, i) => {
     for (const [re, quoi] of ANCIENS) if (re.test(ligne)) throw new Error(`session : ${quoi} dans ${f}:${i + 1} : ${ligne.trim()}`);
