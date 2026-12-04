@@ -32,7 +32,8 @@ app.addEventListener('change', function (e) {
   }
   if (el.matches('select[data-act=set]')) reglerBloc(byId(el.closest('.blk').dataset.id), el.dataset.prop, el.value);
 });
-app.addEventListener('scroll', function (e) { saisieParType('scroll', e); }, true);
+// défilement : seul un textarea a une facette scroll (bloc de code) ; le bloc n'est cherché que pour lui
+app.addEventListener('scroll', function (e) { if (e.target.tagName === 'TEXTAREA') saisieParType('scroll', e); }, true);
 app.addEventListener('focusout', function (e) {
   if (saisieParType('focusout', e)) return;
   if (derivedT && e.target.classList && e.target.classList.contains('fld')) refreshDerived();

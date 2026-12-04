@@ -405,7 +405,7 @@ function kanbanLibelle(ba, b) {
   return null;
 }
 
-/* Saisie (12-saisie.js) : réglages de la requête et champs d'une carte du kanban */
+/* Réglages de la requête (fenêtre des puces, 16-puces-requete.js) et facette saisie d'une carte du kanban (kanbanSaisie) */
 // nombre d'un réglage de requête ; kbDueN : échéance dans les N jours… du filtre fid (fenêtre des puces, 16-puces-requete.js)
 function reglerNombre(blk, prop, v, fid) {
   var n = Math.max(1, Math.min(999, Math.round(+v) || 1)); holdBar(blk.id);

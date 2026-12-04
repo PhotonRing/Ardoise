@@ -143,7 +143,7 @@ function chronologieElements(b, x) {
 
 // saisie de la carte (facette saisie, 12-saisie.js) : libellés appliqués en direct, valeurs validées à la sortie (change) ;
 // aucun champ de la carte n'est un .fld : ceux qu'aucune branche ne traitait restent ignorés (vrai rendu)
-function carteSaisieInput(el, b) {
+function carteSaisieFrappe(el, b) {
   if (el.matches('.mk-in[data-p=label]')) { b.markers[+el.dataset.mk].label = el.value; var mm = mapOf(b.id); if (mm) mm.setMarkers(b.markers); session.saisir(); return true; }
   if (el.matches('.map-q')) { mapSearch(el); return true; }
   if (el.matches('.ch-q')) { chSearch(el); return true; }
@@ -159,7 +159,7 @@ function carteSaisieInput(el, b) {
   if (el.matches('.zn-in')) { b.zones[+el.dataset.zn].label = el.value; var mz = mapOf(b.id); if (mz) mz.setZones(b.zones); session.saisir(); return true; }
   return false;
 }
-function carteSaisieChange(el, b) {
+function carteSaisieChangement(el, b) {
   if (el.matches('.ch-v')) {
     var vid = el.dataset.id, nv = el.value.trim() === '' ? null : MapKit.choro.num(el.value);
     if (nv === null && el.value.trim() !== '') { toast('Valeur non reconnue : indiquez un nombre (ex. 12,5 ou 1 250)'); el.value = chRaw(b.choro.data[vid]); return true; }
@@ -215,7 +215,7 @@ function carteRechercheTouche(el, e, choisir) {
   }
   return true;
 }
-function carteSaisieKeydown(el, b, e) {
+function carteSaisieTouche(el, b, e) {
   if (el.matches('.map-q')) return carteRechercheTouche(el, e, pickResult);
   if (el.matches('.ch-q')) return carteRechercheTouche(el, e, chPick);
   if (el.matches('.ch-v') && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
@@ -229,12 +229,12 @@ function carteSaisieKeydown(el, b, e) {
   return false;
 }
 // quitter une recherche masque ses résultats (après le clic sur un résultat)
-function carteSaisieFocusout(el) {
+function carteSaisieSortie(el) {
   if (!el.matches('.ch-q, .map-q')) return false;
   var res = el.parentNode.querySelector('.map-res'); setTimeout(function () { res.hidden = true; }, 150); return true;
 }
 // chronologie : style de la ligne vers l'événement suivant ; frise horizontale redessinée par minuteur pendant la frappe
-function chronologieSaisieChange(el, b) {
+function chronologieSaisieChangement(el, b) {
   if (!el.matches('.tl-seg-sel')) return false;
   var ti = +el.dataset.i; session.modifier(function () { if (el.value === 'solid') delete b.items[ti].segs; else b.items[ti].segs = el.value; }); return true;
 }
@@ -246,8 +246,8 @@ function chronologieSaisieChamp(el, bl) {
 
 T.map = { label: 'Carte', ic: '◎', desc: 'Points, zones, cercles, itinéraires · hors ligne ou plan / satellite', kw: 'carte map geo port ville zone cercle itineraire route trajet distance localisation monde', make: function () { return { height: 420, bg: 'vector', view: { lat: 30, lon: 10, z: 1.6 }, markers: [], zones: [], routes: [], list: true, cities: true, lock: false, hideBg: false }; }, sans: ['office', 'normaliser', 'libelle'],
   rendu: carteRendu, reglages: carteReglages, elements: carteElements,
-  saisie: { input: carteSaisieInput, change: carteSaisieChange, keydown: carteSaisieKeydown, focusout: carteSaisieFocusout } };
+  saisie: { input: carteSaisieFrappe, change: carteSaisieChangement, keydown: carteSaisieTouche, focusout: carteSaisieSortie } };
 T.timeline = { label: 'Chronologie', ic: '⟿', desc: 'Événements datés, verticale ou horizontale', kw: 'timeline chronologie frise evenements dates historique deroule',
     make: function () { return { orient: 'v', items: [{ date: '', title: '', text: '', color: 'accent' }, { date: '', title: '', text: '', color: 'accent' }, { date: '', title: '', text: '', color: 'accent' }] }; }, sans: ['office', 'normaliser', 'libelle'],
   rendu: chronologieRendu, reglages: chronologieReglages, elements: chronologieElements,
-  saisie: { change: chronologieSaisieChange, champ: chronologieSaisieChamp } };
+  saisie: { change: chronologieSaisieChangement, champ: chronologieSaisieChamp } };

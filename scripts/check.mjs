@@ -151,13 +151,16 @@ const ANCIENS = [
         if (ex >= 0 && !vues.has(ex)) { vues.set(ex, i); continue; }
         fautes.push(`12-saisie.js:${i + 1} : test du type '${m[2]}' : ${brute.trim()}`);
       }
+      // appartenance du type à une liste : [...].indexOf(b.type), .includes(type) (aucun usage commun à admettre)
+      const l = ligne.match(/\.(?:indexOf|includes)\(\s*([\w$]+\.)?type\s*\)/);
+      if (l && l[1] !== 'e.') fautes.push(`12-saisie.js:${i + 1} : type testé dans une liste : ${brute.trim()}`);
     });
     return fautes;
   };
   const exprès = ["app.addEventListener('paste', function (e) {", "  if (b.type === 'image') x();", "  if (b.type === 'image') y();", '});',
-    'function f(el, b) {', "  if (b.type !== 'map') return;", "  var c = $('.kb-card', el);", '}'];
+    'function f(el, b) {', "  if (b.type !== 'map') return;", "  var c = $('.kb-card', el);", "  if (['map', 'timeline'].indexOf(b.type) >= 0) z();", "  if (L.includes(type)) z();", '}'];
   const attendues = fautesSaisie(exprès.join('\n')).map((f) => f.split(' ')[0]);
-  if (attendues.join() !== '12-saisie.js:3,12-saisie.js:6,12-saisie.js:7') throw new Error(`saisie par bloc : le garde-fou ne refuse plus les lignes fautives écrites exprès (${attendues.join(', ')})`);
+  if (attendues.join() !== '12-saisie.js:3,12-saisie.js:6,12-saisie.js:7,12-saisie.js:8,12-saisie.js:9') throw new Error(`saisie par bloc : le garde-fou ne refuse plus les lignes fautives écrites exprès (${attendues.join(', ')})`);
   const fautes = fautesSaisie(js('12-saisie.js'));
   if (fautes.length) throw new Error(`saisie par bloc : la saisie propre à un type revient dans 12-saisie.js (l'inscrire avec son type)\n${fautes.join('\n')}`);
   console.log('saisie par bloc : OK (12-saisie.js ne teste que table, list, check et cards, deux exceptions nommées)');
