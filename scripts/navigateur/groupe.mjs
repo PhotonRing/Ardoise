@@ -89,7 +89,8 @@ export default async function ({ ecran, charger, evalue, mesure, echec }) {
 
   // supprimer le premier groupe : tout son contenu part ; un seul Ctrl+Z le rend entier
   await evalue(`document.querySelector('.blk[data-id="g1"] > .collant .del').click(), true`);
-  const supprime = await jusqua(evalue, `!/g1/.test(${PAGE_IDS})`);
+  // identifiant exact : celui, aléatoire, du groupe neuf peut contenir « g1 » (uid sur 7 caractères, ≈ 0,5 % des passages)
+  const supprime = await jusqua(evalue, `!window.ardoise.doc.pages[0].blocks.some((b) => b.id === 'g1')`);
   mesure();
   if (!supprime) echec('le groupe n\'est pas supprimé');
   await evalue(TOUCHE('z', { ctrlKey: true })); await jusqua(evalue, `${PAGE_IDS}.startsWith('hd s1 g1[texte,texte] x1')`);
