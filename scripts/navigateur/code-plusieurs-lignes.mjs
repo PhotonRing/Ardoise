@@ -3,6 +3,7 @@
 // Origine : ticket 06 du lot elements-insecables (décisions du 2026-12-05).
 import { jusqua } from './outils/attente.mjs';
 import { figer, ecart } from './outils/geste-refuse.mjs';
+import { gestes } from './outils/gestes.mjs';
 
 const CHAMP = '.fld[data-b="ba"]';
 // bloc texte remis à lignes ([html, réglages]), puis sélection du texte de l'index a à b (texte des lignes mis bout à bout,
@@ -32,13 +33,7 @@ const C = (t) => `<code>${t}</code>`;
 
 export const nom = 'Code et Lien sur plusieurs lignes d\'un bloc texte';
 export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
-  const clic = async (sel) => {
-    const p = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    if (!p) { echec(`${sel} absent de l'écran`); return false; }
-    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
-    return true;
-  };
-  const touche = async (key, code, vk, modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const { clic, touche } = gestes({ cdp, evalue, echec });
   const GESTES = {
     code: () => clic('.bmf [data-mf="code"]'), pill: () => clic('.bmf [data-mf="pill"]'),
     link: async () => {

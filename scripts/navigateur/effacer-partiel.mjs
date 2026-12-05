@@ -1,3 +1,4 @@
+import { gestes } from './outils/gestes.mjs';
 // Sujet : Effacer de la barre de mise en forme ne retire la forme que du texte sélectionné. Une forme qui englobe la sélection
 // reste avant et après elle ; pastilles, taquets et sauts de ligne restent. Origine : spec bloc-texte, ticket 01.
 
@@ -21,6 +22,7 @@ const VALEUR = (genre) => `(() => { const b = window.ardoise.doc.pages[0].blocks
 
 export const nom = 'barre de mise en forme : effacer partiel';
 export default async function ({ ecran, charger, evalue, cdp, attendre, mesure, echec }) {
+  const { touche } = gestes({ cdp, evalue, echec });
   const clic = async (sel) => {
     const p = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     if (!p) { echec(`${sel} absent de l'écran`); return; }
@@ -29,7 +31,6 @@ export default async function ({ ecran, charger, evalue, cdp, attendre, mesure, 
   };
   const effacer = async () => { await clic('.bmf [data-mf="clear"]'); await attendre(250); };
   const valeur = async (genre) => (await evalue(VALEUR(genre))).replace(/​/g, '');
-  const touche = async (key, code, vk, modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
 
   await ecran(1000, false);
   await charger();

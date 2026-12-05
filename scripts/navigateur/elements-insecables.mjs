@@ -4,6 +4,7 @@
 // Origine : spec elements-insecables, tickets 02 à 04.
 import { jusqua } from './outils/attente.mjs';
 import { figer, ecart } from './outils/geste-refuse.mjs';
+import { gestes } from './outils/gestes.mjs';
 
 // bloc à placer seul (avec un paragraphe voisin), champ à trouver, valeur enregistrée à relire ; ligne : seconde ligne d'un bloc texte
 const AVANT_LIGNE = 'Première ligne';
@@ -40,13 +41,7 @@ const FIN = PILL('Un mot') + ' fin', DEBUT = 'début ' + PILL('Un mot'), DEUX = 
 
 export const nom = 'éléments insécables : bord dans une pastille';
 export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
-  const clic = async (sel) => {
-    const p = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    if (!p) { echec(`${sel} absent de l'écran`); return false; }
-    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
-    return true;
-  };
-  const touche = async (key, code, vk, modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const { clic, touche } = gestes({ cdp, evalue, echec });
   // gestes : un bouton de la barre, une case de palette (couleur, surlignage) ou la fenêtre de lien remplie
   const GESTES = {
     pill: () => clic('.bmf [data-mf="pill"]'), code: () => clic('.bmf [data-mf="code"]'), bold: () => clic('.bmf [data-mf="bold"]'),
