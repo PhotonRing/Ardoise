@@ -6,6 +6,39 @@ function attach(d) {
   Object.defineProperty(d, 'blocks', { get: function () { return d.pages[d.cur].blocks; }, set: function (v) { d.pages[d.cur].blocks = v; }, enumerable: false, configurable: true });
   return d;
 }
+/* Identifiants sûrs : un identifiant entre brut dans les attributs du rendu (data-id, data-b, href="#b-…"), il est donc
+   validé à l'entrée (normalize, réception de la synchronisation) et jamais échappé aux points d'insertion. Hors du motif,
+   il est remplacé par une empreinte de lui-même : deux copies qui reçoivent le même identifiant posent le même remplaçant. */
+var ID_SUR = /^[A-Za-z0-9_-]{1,64}$/;
+function idValide(v) { return typeof v === 'string' && ID_SUR.test(v); }
+function idSur(v) {
+  if (idValide(v)) return v;
+  var s = typeof v === 'string' ? v : JSON.stringify(v) + '', h1 = 0x811c9dc5, h2 = 0x01000193;   // deux FNV-1a 32 bits, graines différentes
+  for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = Math.imul(h2 ^ c, 0x01000193); }
+  return 'x' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+}
+// portée d'une requête : 'pg:<page>' → { page }, 'sec:<page>/<bloc>' → { page, bloc } ; autre (doc, here) → null
+function decouperPortee(sc) { var m = String(sc || '').match(/^(?:pg:(.+)|sec:([^/]+)\/(.+))$/); return m && (m[1] ? { page: m[1] } : { page: m[2], bloc: m[3] }); }
+// identifiants de la portée passés par idSur, pour rester reliée
+function porteeSure(sc) {
+  var x = typeof sc === 'string' && decouperPortee(sc);
+  return !x ? sc : x.bloc == null ? 'pg:' + idSur(x.page) : 'sec:' + idSur(x.page) + '/' + idSur(x.bloc);
+}
+/* poser(objet, clé, valeur sûre, chemin) pour chaque identifiant à remplacer : toute clé id, et les références qui en
+   dépendent (dep d'une carte, remplacé en entier ; choro.src.b ; scope). chemin : clés et rangs depuis la racine.
+   Pur : sert à normalize et à la réception de la synchronisation. */
+function corrigerIds(racine, poser) {
+  (function voir(x, chemin) {
+    if (Array.isArray(x)) { x.forEach(function (e, i) { voir(e, chemin.concat([i])); }); return; }
+    if (!x || typeof x !== 'object') return;
+    if (x.id != null && !idValide(x.id)) poser(x, 'id', idSur(x.id), chemin);
+    if (Array.isArray(x.dep) && x.dep.some(function (d) { return !idValide(d); })) poser(x, 'dep', x.dep.map(idSur), chemin);
+    if (typeof x.scope === 'string' && porteeSure(x.scope) !== x.scope) poser(x, 'scope', porteeSure(x.scope), chemin);
+    var src = x.choro && typeof x.choro === 'object' && x.choro.src;
+    if (src && typeof src === 'object' && src.b != null && !idValide(src.b)) poser(src, 'b', idSur(src.b), chemin.concat(['choro', 'src']));
+    Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === 'object') voir(x[k], chemin.concat([k])); });
+  })(racine, []);
+}
 function normBlocks(arr, newer) {
   var out = [];
   (arr || []).forEach(function (b) {
@@ -63,6 +96,7 @@ function normalize(d) {
     out.lock = { salt: d.lock.salt, hash: d.lock.hash, iter: +d.lock.iter || 210000 };
     if (d.lock.enc && d.lock.encSalt) { out.lock.enc = true; out.lock.encSalt = d.lock.encSalt; out.lock.encIter = +d.lock.encIter || ENC_ITER; }
   }
+  corrigerIds(out, function (o, k, v) { o[k] = v; });   // identifiants sûrs : document, pages, blocs et sous-objets, références
   return out;
 }
 var TEMPLATES_V = 9;   // format dans lequel les modèles (04-modeles.js) sont écrits : s'il change, ils passent par les migrations

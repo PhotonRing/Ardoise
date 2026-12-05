@@ -66,10 +66,18 @@ function synEnc(n, A) {
     return [A(x.a), x.l, c, x.d ? 1 : 0];
   })];
 }
+// valeur atomique reçue : un moteur honnête n'y met qu'une valeur simple ; un objet ou un tableau (opération forgée) devient
+// des nœuds ordinaires, aux horloges [0, 'v…'] plus anciennes que toute écriture : chaque copie construit les mêmes, et ce
+// qu'ils contiennent reste atteignable par les opérations et par la correction des identifiants (synAssainir)
+function synAtome(j) {
+  if (Array.isArray(j)) return { t: 'l', e: j.map(function (x, i) { return { id: [0, 'v' + i], v: synAtome(x) }; }) };
+  if (j && typeof j === 'object') { var m = { t: 'm', f: {} }; Object.keys(j).forEach(function (k) { if (j[k] !== undefined) m.f[k] = { c: [0, 'v'], v: synAtome(j[k]) }; }); return m; }
+  return { t: 'v', v: j === undefined ? null : j };
+}
 function synDec(x, D, st) {
   var see = function (l) { if (st) synSeen(st, l); };
   if (!Array.isArray(x)) return { t: 'v', v: null };
-  if (x[0] === 'v') return { t: 'v', v: x[1] === undefined ? null : x[1] };
+  if (x[0] === 'v') return synAtome(x[1]);
   if (x[0] === 'm') { var m = { t: 'm', f: {} }; Object.keys(x[1] || {}).forEach(function (k) { var s = x[1][k]; see(s[0]); m.f[k] = { c: [s[0], D(s[1])], v: s.length > 2 ? synDec(s[2], D, st) : undefined }; }); return m; }
   if (x[0] === 'l') return { t: 'l', e: (x[1] || []).map(function (e) { see(e[0]); return e.length > 2 ? { id: [e[0], D(e[1])], v: synDec(e[2], D, st) } : { id: [e[0], D(e[1])], d: 1 }; }) };
   var t = { t: 't', e: [] };
@@ -184,6 +192,23 @@ function synScript(a, b) {
   return out;
 }
 // --- modifications locales : comparaison de l'ancien et du nouveau JSON → opérations (déjà appliquées) ---
+// chemin JSON (clés d'objet et rangs parmi les éléments présents) → chemin d'opération du moteur ; null s'il n'existe pas
+function synCheminDe(st, chemin) {
+  var n = st.root, out = [];
+  for (var i = 0; i < chemin.length && n; i++) {
+    var k = chemin[i];
+    if (n.t === 'm') { var s = n.f[k]; if (!s || !s.v) return null; out.push([k, s.c[0], s.c[1]]); n = s.v; }
+    else if (n.t === 'l') { var vivants = n.e.filter(function (e) { return !e.d; }), e = vivants[k]; if (!e) return null; out.push(['#', e.id[0], e.id[1]]); n = e.v; }
+    else return null;
+  }
+  return n && n.t === 'm' ? out : null;
+}
+// écrit la clé cle de l'objet au chemin du moteur (dernière écriture gagne) : l'élément garde son identité, deux copies qui
+// posent la même valeur convergent sans doublon ; rend l'opération, déjà appliquée
+function synPoserCle(st, chemin, cle, v) {
+  var op = { o: 's', p: chemin, k: cle, c: synTick(st), v: synEnc(synBuild(st, v, cle), synId) };
+  synApply(st, [op]); return op;
+}
 function synDiff(st, oldJ, newJ) {
   var ops = [];
   function emit(op) { ops.push(op); synApply(st, [op]); }

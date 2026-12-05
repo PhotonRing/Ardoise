@@ -49,7 +49,7 @@ function synStart() {
   syn = { cfg: cfg, st: st, base: synJSON(st.root), pending: Array.isArray(cfg.pending) ? cfg.pending.slice() : [], seq: +cfg.seq || 0, snapSeq: 0,
     ws: null, status: 'connexion', err: '', peers: {}, queue: [], tries: 0, timer: 0, sendT: 0, presT: 0, presLast: '', msgId: 0, inflight: {}, patches: [], patchBase: 0, alive: true, fresh: !cfg.state, adopt: false };
   // le fichier a pu changer sans passer par la synchronisation (ancien éditeur, JSON modifié à la main) : écart → modifications locales
-  synLocal();
+  synReprise();
   // saisies faites dans un paragraphe quand cette copie était en 1.26, pas encore envoyées : converties avec le document, mais
   // une autre copie a pu convertir ce paragraphe avant elle (la dernière conversion l'emporte)
   if (synSaisiesParagraphes(st, cfg.pending)) toast('Des saisies faites dans d’anciens paragraphes avant la mise à jour d’Ardoise partent vers les autres copies : vérifiez ces blocs une fois la synchronisation faite.', 10000);
@@ -157,8 +157,9 @@ function synBlock(s) {
   toast('Synchronisation en pause : mettez à jour Ardoise (Fichier → Mettre à jour Ardoise)', 8000);
   synPaintPeers();
 }
+// présence reçue : un bloc hors du motif des identifiants (05-document.js) la fait ignorer, il irait dans un sélecteur
 function synPeer(s, de, data) {
-  return synOpen(data).then(function (p) { if (!p || p.a === s.st.actor) return; s.peers[de] = { a: p.a, n: String(p.n || '').slice(0, 40), pg: p.pg, b: p.b, m: p.m, ver: String(p.ver || '').slice(0, 20), t: Date.now() }; synPaintPeers(); }, function () {});
+  return synOpen(data).then(function (p) { if (!p || p.a === s.st.actor || (p.b != null && !idValide(p.b))) return; s.peers[de] = { a: p.a, n: String(p.n || '').slice(0, 40), pg: p.pg, b: p.b, m: p.m, ver: String(p.ver || '').slice(0, 20), t: Date.now() }; synPaintPeers(); }, function () {});
 }
 function synPrune() { if (!syn) return; var now = Date.now(), ch = false; Object.keys(syn.peers).forEach(function (k) { if (now - syn.peers[k].t > 70000) { delete syn.peers[k]; ch = true; } }); if (ch) synPaintPeers(); }
 

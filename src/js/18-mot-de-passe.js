@@ -140,7 +140,7 @@ function lockScreen(env) {
       if (json === null) { fails++; busy = false; btn.disabled = false; err.textContent = 'Mot de passe incorrect.'; inp.select(); return; }
       var d = normalize(JSON.parse(json));
       if (!d) throw new Error('contenu illisible');
-      d.id = env.id || d.id; unlocked = true; sealed = null;
+      d.id = idSur(env.id || d.id); unlocked = true; sealed = null;   // identifiant de l'enveloppe : hors de normalize
       boot(d, 'deverrouillage');
     }).catch(function (x) { busy = false; btn.disabled = false; err.textContent = 'Ouverture impossible : ' + x.message; });
   });

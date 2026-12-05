@@ -339,6 +339,84 @@ function nouvelleCopie(acteur, v) {
 }
 const pur = (x) => JSON.parse(JSON.stringify(x));
 
+// ---------- identifiants piégés reçus (pentest, ticket 03) : une copie pirate, moteur seul sur du JSON brut ----------
+const PIEGE = (n) => 'x"\'><img src=x onerror=__x(' + n + ')>';
+const MOTIF_ID = /^[A-Za-z0-9_-]{1,64}$/;
+// A et B reliées ; la pirate part du même état (ce que A a envoyé) et envoie ses modifications aux deux
+function avecPirate() {
+  const a = copie('A', false), b = copie('B', true), depart = JSON.parse(JSON.stringify(a.ctx.syn.pending));
+  echanger(a, b);
+  const { ctx } = contexte(), st = ctx.synCreate('P'); ctx.synApply(st, depart);
+  // forger(ops, st, ctx) : réécrit les opérations avant l'envoi (opérations qu'aucun moteur honnête ne produit)
+  const envoyer = (fn, forger) => {
+    const avant = ctx.synJSON(st.root), apres = JSON.parse(JSON.stringify(avant)); fn(apres);
+    const ops = ctx.synDiff(st, avant, apres);
+    if (forger) forger(ops, st, ctx);
+    for (const c of [a, b]) c.ctx.synIntegrer(c.ctx.syn, [{ o: JSON.parse(JSON.stringify(ops)), v: c.ctx.VERSION }], false);
+  };
+  return { a, b, envoyer, idSur: a.ctx.idSur };
+}
+const KANBAN_PIEGE = () => ({ id: PIEGE('kb'), type: 'kanban', cols: [{ id: PIEGE('col'), title: 'À faire', cards: [{ id: PIEGE('k1'), title: 'Un', dep: [PIEGE('k2')] }, { id: PIEGE('k2'), title: 'Deux' }] }] });
+
+test('synchro : un bloc et une carte kanban aux ids piégés reçus convergent chez les deux copies vers le même remplaçant, la dépendance reliée', () => {
+  const { a, b, envoyer, idSur } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: PIEGE('t'), type: 'texte', lignes: [{ html: 'piégé' }] }, KANBAN_PIEGE()); });
+  echanger(a, b);
+  const da = pur(a.ctx.doc.pages), db = pur(b.ctx.doc.pages);
+  egal(db, da, 'les deux copies convergent');
+  const ids = []; JSON.stringify(da, (k, v) => { if (k === 'id') ids.push(v); return v; });
+  ids.forEach((id) => vrai(MOTIF_ID.test(id), 'identifiant non conforme : ' + id));
+  egal(da[0].blocks.map((x) => x.id), ['b1', 'b2', idSur(PIEGE('t')), idSur(PIEGE('kb'))], 'un seul exemplaire de chaque bloc, remplaçant déterministe');
+  const kb = da[0].blocks[3];
+  egal(kb.cols[0].cards.map((k) => k.id), [idSur(PIEGE('k1')), idSur(PIEGE('k2'))], 'un seul exemplaire de chaque carte');
+  egal(kb.cols[0].cards[0].dep, [idSur(PIEGE('k2'))], 'la dépendance suit la carte attendue');
+  egal([a.s.historique().annuler, b.s.historique().annuler], [false, false], 'aucune étape d\'annulation créée');
+});
+
+test('synchro : au démarrage, un état enregistré aux ids piégés est corrigé sur place, sans suppression ni insertion', () => {
+  const { ctx } = contexte();
+  ctx.session.remplacer({ title: 'Doc', pages: [{ id: PIEGE('p'), title: 'Accueil', blocks: [{ id: PIEGE('t'), type: 'texte', lignes: [{ html: 'a' }] },
+    { id: PIEGE('g'), type: 'group', title: 'G', blocks: [{ id: PIEGE('c'), type: 'texte', lignes: [{ html: 'b' }] }] }] }] }, 'demarrage');
+  // état enregistré avant le correctif : le document tel qu'il est, avec les ids d'origine
+  let brut = JSON.stringify(ctx.synSubset(ctx.doc));
+  for (const k of ['p', 't', 'g', 'c']) brut = brut.split(JSON.stringify(ctx.idSur(PIEGE(k))).slice(1, -1)).join(JSON.stringify(PIEGE(k)).slice(1, -1));
+  const st = ctx.synCreate('A'); ctx.synDiff(st, {}, JSON.parse(brut));
+  ctx.syn = { st, base: ctx.synJSON(st.root), pending: [], patches: [], patchBase: 0, adopt: false, sendT: 0 };
+  ctx.synReprise();
+  egal([...new Set(ctx.syn.pending.map((op) => op.o))], ['s'], 'seulement des écritures de clé');
+  vrai(ctx.synEq(ctx.synJSON(st.root).pages, pur(ctx.doc.pages)), 'état et document identiques');
+});
+
+// valeur atomique forgée : un objet ou un tableau dans ['v', …] échappait au parcours du moteur, donc à la correction
+const idsNonConformes = (x) => { const out = []; JSON.stringify(x, (k, v) => { if (k === 'id' && !MOTIF_ID.test(v)) out.push(v); return v; }); return out; };
+test('synchro : un bloc forgé comme valeur atomique [\'v\', objet] n\'apporte aucun id piégé, les deux copies convergent', () => {
+  const { a, b, envoyer } = avecPirate();
+  const bloc = { id: PIEGE('v'), type: 'texte', lignes: [{ html: 'forgé' }] };
+  envoyer((j) => { j.pages[0].blocks.push(bloc); }, (ops) => { ops.filter((op) => op.o === 'i').forEach((op) => { op.v = ['v', bloc]; }); });
+  echanger(a, b);
+  egal(idsNonConformes(a.ctx.doc.pages), [], 'aucun id piégé chez A');
+  egal(pur(b.ctx.doc.pages), pur(a.ctx.doc.pages), 'les deux copies convergent');
+});
+test('synchro : une liste de cartes forgée comme valeur atomique [\'v\', tableau] n\'apporte aucun id piégé', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'kb', type: 'kanban', cols: [{ id: 'c1', title: 'À faire', cards: [] }] }); });
+  echanger(a, b);
+  envoyer(() => {}, (ops, st, ctx) => {
+    const p = ctx.synCheminDe(st, ['pages', 0, 'blocks', 2, 'cols', 0]);
+    ops.push({ o: 's', p, k: 'cards', c: ctx.synTick(st), v: ['v', [{ id: PIEGE('kc'), title: 'Forgée' }]] });
+  });
+  echanger(a, b);
+  egal(idsNonConformes(a.ctx.doc.pages), [], 'aucun id piégé chez A');
+  egal(pur(b.ctx.doc.pages), pur(a.ctx.doc.pages), 'les deux copies convergent');
+});
+
+test('synchro : une modification reçue aux ids conformes ne déclenche aucune correction', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'b3', type: 'texte', lignes: [{ html: 'sain' }] }); });
+  egal([a.ctx.syn.pending.length, b.ctx.syn.pending.length], [0, 0], 'rien ne repart');
+  egal(a.ctx.doc.pages[0].blocks.map((x) => x.id), ['b1', 'b2', 'b3']);
+});
+
 test('copie 1.26 : un paragraphe reçu est lu comme un bloc texte, même identifiant, sans étape d\'annulation ; la conversion repart', () => {
   const v = ancienneCopie(ANCIEN()), n = nouvelleCopie('N', v);
   const x = n.ctx.doc.pages[0].blocks[1];
