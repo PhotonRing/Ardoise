@@ -17,10 +17,12 @@ function idSur(v) {
   for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193); h2 = Math.imul(h2 ^ c, 0x01000193); }
   return 'x' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
 }
-// portée d'une requête ('pg:<page>' ou 'sec:<page>/<bloc>') : identifiants passés par idSur, pour rester reliée
+// portée d'une requête : 'pg:<page>' → { page }, 'sec:<page>/<bloc>' → { page, bloc } ; autre (doc, here) → null
+function decouperPortee(sc) { var m = String(sc || '').match(/^(?:pg:(.+)|sec:([^/]+)\/(.+))$/); return m && (m[1] ? { page: m[1] } : { page: m[2], bloc: m[3] }); }
+// identifiants de la portée passés par idSur, pour rester reliée
 function porteeSure(sc) {
-  var m = typeof sc === 'string' && sc.match(/^(?:pg:(.+)|sec:([^/]+)\/(.+))$/);
-  return !m ? sc : m[1] ? 'pg:' + idSur(m[1]) : 'sec:' + idSur(m[2]) + '/' + idSur(m[3]);
+  var x = typeof sc === 'string' && decouperPortee(sc);
+  return !x ? sc : x.bloc == null ? 'pg:' + idSur(x.page) : 'sec:' + idSur(x.page) + '/' + idSur(x.bloc);
 }
 /* poser(objet, clé, valeur sûre, chemin) pour chaque identifiant à remplacer : toute clé id, et les références qui en
    dépendent (dep d'une carte, remplacé en entier ; choro.src.b ; scope). chemin : clés et rangs depuis la racine.

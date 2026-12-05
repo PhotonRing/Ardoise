@@ -15,6 +15,8 @@ function synSubset(d) { var o = {}; SYN_KEYS.forEach(function (k) { if (d[k] !==
 // copie indépendante d'une valeur JSON ; undefined reste undefined
 function synClone(x) { return x === undefined ? undefined : JSON.parse(JSON.stringify(x)); }
 
+// envoi groupé : les opérations en attente partent 120 ms après la dernière ajoutée
+function envoiDiffere(s) { clearTimeout(s.sendT); s.sendT = setTimeout(function () { synFlush(false); }, 120); }
 // modifications locales : appelée après chaque étape validée dans l'historique, après une annulation, et avant
 // d'appliquer ce qui arrive des autres copies
 function synLocal() {
@@ -24,7 +26,7 @@ function synLocal() {
   syn.base = cur;
   if (!ops.length) return;
   syn.pending = syn.pending.concat(ops);
-  clearTimeout(syn.sendT); syn.sendT = setTimeout(function () { synFlush(false); }, 120);
+  envoiDiffere(syn);
 }
 
 // réception : intègre les modifications reçues et les passe à la session ; vrai si le document a changé. Chaque lot
@@ -60,17 +62,21 @@ function synParagraphes(s) {
   migBlocks(conv, function (b) { if (b.type === 'p') { paragrapheEnTexte(b); vu = true; } });   // 05-migrations.js, 05-lignes.js
   if (!vu) return;
   s.pending = s.pending.concat(synDiff(s.st, brut, conv));
-  clearTimeout(s.sendT); s.sendT = setTimeout(function () { synFlush(false); }, 120);
+  envoiDiffere(s);
 }
 // Ce qui arrive des autres copies ne passe pas par normalize (qui ajouterait les valeurs de make() et les renverrait) :
 // seuls les identifiants hors du motif sont remplacés (corrigerIds, 05-document.js), en écrivant la clé sur l'élément
 // existant, et la correction part vers les autres copies. Point d'extension des autres contrôles à la réception.
 function synAssainir(s) {
   var ops = [];
-  corrigerIds(synJSON(s.st.root), function (o, cle, v, chemin) { var p = synCheminDe(s.st, chemin); if (p) ops.push(synPoserCle(s.st, p, cle, v)); });
+  corrigerIds(synJSON(s.st.root), function (o, cle, v, chemin) {
+    var p = synCheminDe(s.st, chemin);   // tout objet de l'état est un nœud m (synAtome) : un chemin introuvable est une erreur du moteur
+    if (!p) throw new Error('synchronisation : identifiant à corriger hors d\'atteinte (' + chemin.join('.') + ')');
+    ops.push(synPoserCle(s.st, p, cle, v));
+  });
   if (!ops.length) return false;
   s.pending = s.pending.concat(ops);
-  clearTimeout(s.sendT); s.sendT = setTimeout(function () { synFlush(false); }, 120);
+  envoiDiffere(s);
   return true;
 }
 // démarrage : l'état enregistré a pu garder des identifiants piégés que normalize a remplacés dans le document ; corrigés

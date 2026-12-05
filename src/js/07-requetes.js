@@ -293,8 +293,8 @@ function kbColumns(b, d, pi) {
 }
 function qScopeHref(b) {
   // page ou section visée par la requête (pas de lien pour « tout le document » ni « cette page »)
-  var m = String(b.scope || '').match(/^(?:pg:(.+)|sec:([^/]+)\/(.+))$/);
-  return !m ? '' : m[1] ? '#pg-' + m[1] : '#pg-' + m[2] + '/' + m[3];
+  var x = decouperPortee(b.scope);
+  return !x ? '' : '#pg-' + x.page + (x.bloc == null ? '' : '/' + x.bloc);
 }
 function qDefCard(b) { return b.src === 'check' ? { id: uid(), label: '', filtres: [{ id: qIdFiltre(b), prop: 'state', vals: ['done'] }], total: 'all' } : { id: uid(), label: '', total: 'none' }; }
 // carte de nombre : clé stable dans le DOM et pour la fenêtre (son id ; sans id, son rang : bloc juste inséré ou sans carte enregistrée)
@@ -810,13 +810,13 @@ function qDueLibelle(due, n, u) {
 }
 function qNomsTags(d) { var noms = {}; docTags(d).forEach(function (t) { noms[t.key] = t.name; }); return noms; }
 function qPorteeLibelle(b, d) {
-  var sc = b.scope || 'doc', m = String(sc).match(/^(?:pg:(.+)|sec:([^/]+)\/(.+))$/), sub = b.sub && (sc === 'here' || /^pg:/.test(sc)) ? ' et ses sous-pages' : '';
+  var sc = b.scope || 'doc', m = decouperPortee(sc), sub = b.sub && (sc === 'here' || /^pg:/.test(sc)) ? ' et ses sous-pages' : '';
   if (sc === 'here') return 'Cette page' + sub;
   if (!m) return 'Tout le document';
-  var pi = -1; d.pages.forEach(function (pg, i) { if (pg.id === (m[1] || m[2])) pi = i; });
-  if (pi < 0) return m[1] ? 'Page introuvable' : 'Section introuvable';
-  if (m[1]) return 'Page ' + pageTitle(d.pages[pi], pi) + sub;
-  var s = sectionsOf(d.pages[pi]).filter(function (x) { return x.id === m[3]; })[0];
+  var pi = -1; d.pages.forEach(function (pg, i) { if (pg.id === m.page) pi = i; });
+  if (pi < 0) return m.bloc == null ? 'Page introuvable' : 'Section introuvable';
+  if (m.bloc == null) return 'Page ' + pageTitle(d.pages[pi], pi) + sub;
+  var s = sectionsOf(d.pages[pi]).filter(function (x) { return x.id === m.bloc; })[0];
   return s ? 'Section ' + (s.n ? s.n + ' · ' : '') + s.t : 'Section introuvable';
 }
 function qColsLibelle(b, d, pi, v) {
