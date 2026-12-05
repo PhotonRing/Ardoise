@@ -16,8 +16,10 @@ const DECALAGE = { p: 0, ligne: AVANT_LIGNE.length, table: 0 };
 // bloc remis à html, puis sélection de son texte de l'index a à b (texte sans balises) ; a seul, chaîne : le nœud texte qui la porte, tout entier
 const PREPARER = (genre, html, a, b) => `(async () => {
   const d = JSON.parse(JSON.stringify(window.ardoise.doc)); d.pages[0].blocks = [${JSON.stringify(BLOCS[genre](html))}, { id: 'bb', type: 'p', html: 'Autre' }];
-  window.ardoise.load(d); await new Promise((r) => setTimeout(r, 80));
-  const el = document.querySelector(${JSON.stringify(CHAMP[genre])}); el.focus({ preventScroll: true });
+  const champ = () => document.querySelector(${JSON.stringify(CHAMP[genre])}), ancien = champ();
+  window.ardoise.load(d);
+  for (let i = 0; i < 300 && (!champ() || champ() === ancien); i++) await new Promise(requestAnimationFrame);   // champ rendu à neuf
+  const el = champ(); el.focus({ preventScroll: true });
   const pos = (n) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (n <= t.nodeValue.length) return [t, n]; n -= t.nodeValue.length; } return [el, el.childNodes.length]; };
   const r = document.createRange();
   if (typeof ${JSON.stringify(a)} === 'string') { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && t.nodeValue !== ${JSON.stringify(a)}); r.selectNodeContents(t); }
@@ -30,7 +32,7 @@ const LIEN = (t) => `<a href="https://exemple.fr" target="_blank" rel="noopener"
 const FIN = PILL('Un mot') + ' fin', DEBUT = 'début ' + PILL('Un mot'), DEUX = PILL('Un mot') + ' milieu ' + PILL('Deux mots');
 
 export const nom = 'éléments insécables : bord dans une pastille';
-export default async function ({ ecran, charger, evalue, cdp, attendre, mesure, echec }) {
+export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
   const clic = async (sel) => {
     const p = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     if (!p) { echec(`${sel} absent de l'écran`); return false; }
@@ -52,6 +54,10 @@ export default async function ({ ecran, charger, evalue, cdp, attendre, mesure, 
     jaune: async () => { if (await clic('.bmf [data-mf="surlignage"]')) { await jusqua(evalue, `!!document.querySelector('.bmf-pal [aria-label="Jaune"]')`); await clic('.bmf-pal [aria-label="Jaune"]'); } },
   };
   // valeur enregistrée attendue : relue jusqu'à l'égalité ; un geste sans effet attend un changement qui ne vient pas
+  // étapes d'historique : chaque mise à jour du bouton Annuler (#ui [data-ui=undo]) est comptée depuis le dernier appel
+  const compterEtapes = () => evalue(`(() => { const u = document.querySelector('#ui [data-ui=undo]'); if (window.__etapes) window.__etapes.disconnect();
+    window.__n = 0; window.__etapes = new MutationObserver(() => { window.__n++; }); window.__etapes.observe(u, { attributes: true, attributeFilter: ['aria-label'] }); return true; })()`);
+  const etapePosee = async (quoi) => { if (!(await jusqua(evalue, 'window.__n > 0'))) echec(`${quoi} : aucune étape d'historique`); };
   const resultat = async (genre, attendu, depart) => {
     const v = await jusqua(evalue, `(() => { const h = ${VALEUR(genre)}; return h === ${JSON.stringify(attendu)} && h !== ${JSON.stringify(depart)} ? h : ''; })()`, attendu === depart ? 400 : 5000);
     return v || evalue(VALEUR(genre));
@@ -91,17 +97,17 @@ export default async function ({ ecran, charger, evalue, cdp, attendre, mesure, 
   // Ctrl+Z après chaque correctif : le HTML d'avant, en une étape (la frappe « x » qui précède reste)
   const avecX = FIN + 'x';
   for (const [geste, apres] of [['code', PILL('Un mot') + '<code> finx</code>'], ['link', PILL('Un mot') + LIEN(' finx')], ['vert', '<span class="c-vert">' + avecX + '</span>'], ['jaune', '<span class="s-jaune">' + avecX + '</span>']]) {
-    await evalue(PREPARER('p', FIN, 10, 10));
+    await evalue(PREPARER('p', FIN, 10, 10)); await compterEtapes();
     await cdp('Input.insertText', { text: 'x' });
     if ((await resultat('p', avecX, FIN)) !== avecX) { echec(`Ctrl+Z (${geste}) : frappe non enregistrée`); continue; }
-    await attendre(700);   // au-delà du regroupement de la frappe (SESSION_DELAI, 500 ms) : la frappe et le geste font deux étapes
+    await etapePosee(`frappe avant ${geste}`); await compterEtapes();
     await evalue(`(() => { const el = document.querySelector('.fld[data-b="ba"]'), t = el.querySelector('span.pill').firstChild, r = document.createRange();
       const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let z, n; while ((n = w.nextNode())) if (n.nodeValue.replace(/\u200b/g, '')) z = n;
       r.setStart(t, 3); r.setEnd(z, z.nodeValue.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`);
     await GESTES[geste]();
     const h = await resultat('p', apres, avecX); mesure();
     if (h !== apres) { echec(`${geste} avant Ctrl+Z : ${h}, attendu ${apres}`); continue; }
-    await attendre(700);
+    await etapePosee(geste);
     await touche('z', 'KeyZ', 90, 2);
     const hz = await resultat('p', avecX, apres); mesure();
     if (hz !== avecX) echec(`Ctrl+Z après ${geste} à cheval sur une pastille : ${hz}, attendu ${avecX}`);
