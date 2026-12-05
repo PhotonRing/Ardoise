@@ -360,7 +360,7 @@ function couperAutour(haut, r) {
   var bout = function (avant) {
     var b = document.createRange();
     if (avant) { b.setStart(haut, 0); b.setEnd(deb, debO); } else { b.setStart(fin, finO); b.setEnd(haut, haut.childNodes.length); }
-    var f = b.extractContents(); if (!sansZ(f.textContent) && !f.querySelector('br, span.pill')) return;
+    var f = b.extractContents(); if (!sansZ(f.textContent) && !f.querySelector('br, ' + ELEMENTS_INSECABLES)) return;
     // éléments vidés par la coupe (le reste d'un gras coupé à son bord) retirés
     Array.prototype.slice.call(f.querySelectorAll('*')).reverse().forEach(function (x) { if (!x.textContent && !x.matches('br') && !x.querySelector('br')) x.remove(); });
     var c = haut.cloneNode(false); c.appendChild(f); haut.parentNode.insertBefore(c, avant ? haut : haut.nextSibling);
@@ -449,28 +449,25 @@ function deForme(n) {
   if (/^(B|I|U|S|STRIKE|CODE|A|STRONG|EM)$/.test(n.tagName)) return true;
   return n.tagName === 'SPAN' && (deLaFamille(n, 'couleur') || deLaFamille(n, 'surlignage'));
 }
-function intact(n) { return n.nodeType === 1 && n.tagName === 'SPAN' && (n.classList.contains('pill') || n.classList.contains('formule')); }   // pastille ou formule
 function sansForme(n) {
-  if (intact(n)) return;   // pastille : intacte, contenu compris
+  if (estInsecable(n)) return;   // élément insécable : gardé, contenu compris
   Array.prototype.slice.call(n.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); });
   if (n.nodeType === 1 && deForme(n)) { if (n.tagName === 'SPAN') { retirerFamille(n, 'couleur'); if (n.parentNode) retirerFamille(n, 'surlignage'); } else unwrap(n); }
 }
 // plage r d'une seule borne (le champ, ou une ligne d'un bloc texte) : rend le premier et le dernier nœud effacés, ou null
 function effacerPlage(r, fld) {
   // un bord dans une pastille est repoussé hors d'elle (jamais coupée) ; une sélection dans une pastille reste dedans
-  var garde = function (n) { for (; n && n !== fld; n = n.parentNode) if (intact(n)) return n; return null; };
-  var g1 = garde(r.startContainer), g2 = garde(r.endContainer);
-  if (g1 !== g2) { if (g1) r.setStartBefore(g1); if (g2) r.setEndAfter(g2); }
+  repousserHorsInsecables(r, fld);
   // forme la plus haute qui englobe la sélection, sans franchir une pastille : coupée en trois
   var n = r.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
-  for (; n && n !== fld && !intact(n); n = n.parentNode) if (deForme(n)) haut = n;
+  for (; n && n !== fld && !estInsecable(n); n = n.parentNode) if (deForme(n)) haut = n;
   if (haut) r = couperAutour(haut, r);
   var f = r.extractContents();
   Array.prototype.slice.call(f.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); });
   var premier = f.firstChild, dernier = f.lastChild; if (!premier) return null;
   r.insertNode(f);
   // formes vidées aux bords de la sélection (extractContents y laisse des éléments vides) retirées
-  Array.prototype.slice.call(fld.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, span.pill')) x.remove(); });
+  Array.prototype.slice.call(fld.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, ' + ELEMENTS_INSECABLES)) x.remove(); });
   return [premier, dernier];
 }
 function effacerForme(s, r, fld) {

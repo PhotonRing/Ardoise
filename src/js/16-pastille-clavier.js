@@ -11,7 +11,7 @@ function saisieDiese(fld) {
   // « # » + lettres juste avant le curseur, en début de champ, de ligne ou après un blanc ; sinon null (C#, page#ancre, « # 3 »)
   var s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return null;
   var n = s.anchorNode, off = s.anchorOffset; if (!n || n.nodeType !== 3 || !fld.contains(n)) return null;
-  var dans = n.parentNode.closest('span.pill, code, a'); if (dans && fld.contains(dans)) return null;
+  var dans = n.parentNode.closest(ZONES_SANS_SAISIE_AUTO); if (dans && fld.contains(dans)) return null;
   var m = n.nodeValue.slice(0, off).match(/(^|[\s\u00a0])\u200B*#([^\s\u00a0\u200B#]+)$/); if (!m) return null;
   var saisie = m[2]; if (saisie.toLowerCase() === saisie.toUpperCase() && !/\d/.test(saisie)) return null;   // au moins une lettre ou un chiffre
   if (/[,.;:!?)"»”’']$/.test(saisie)) return null;   // la ponctuation de fin n'est pas du nom : elle ferme la liste

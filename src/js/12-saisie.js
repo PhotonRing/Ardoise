@@ -255,7 +255,7 @@ function copierPastillesEtFormules(e) {
   var r = sel.getRangeAt(0);
   if (!app.contains(r.commonAncestorContainer)) return;
   var lignes = copieDeSelection(r, doc.id), boite = document.createElement('div'); boite.appendChild(r.cloneContents());
-  if (!lignes && !boite.querySelector('span.pill, span.formule')) return;
+  if (!lignes && !boite.querySelector(ELEMENTS_INSECABLES)) return;
   var html = lignes ? lignes.html : pastillesSansCouleur(boite.innerHTML, doc.id);
   e.preventDefault();
   cd.setData('text/html', html); cd.setData('text/plain', lignes ? lignes.texte : texteBrutDePresse(html));
