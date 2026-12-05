@@ -73,6 +73,9 @@ const choisis = process.argv.slice(2);
 const fichiers = readdirSync(dossier).filter((f) => f.endsWith('.mjs')).sort().filter((f) => !choisis.length || choisis.includes(f.replace(/\.mjs$/, '')));
 const echecs = []; let n = 0;
 await cdp('Runtime.enable'); await cdp('Page.enable');
+// les sujets qui exportent lisent le fichier au passage : sans ce refus, Chromium l'enregistre dans ~/Downloads à chaque passage
+const refus = await cdp('Browser.setDownloadBehavior', { behavior: 'deny' });
+if (refus.error) { console.error('navigateur : téléchargements non refusés (' + refus.error.message + ')'); fin(1); }
 for (const f of fichiers) {
   const sujet = await import(new URL(f, dossier)), nom = sujet.nom || f.replace(/\.mjs$/, '');
   enCours = 'le sujet ' + nom;
