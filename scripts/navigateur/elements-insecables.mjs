@@ -4,6 +4,7 @@
 // Origine : spec elements-insecables, tickets 02 à 04.
 import { jusqua } from './outils/attente.mjs';
 import { figer, ecart } from './outils/geste-refuse.mjs';
+import { gestes } from './outils/gestes.mjs';
 
 // bloc à placer seul (avec un paragraphe voisin), champ à trouver, valeur enregistrée à relire ; ligne : seconde ligne d'un bloc texte
 const AVANT_LIGNE = 'Première ligne';
@@ -40,13 +41,7 @@ const FIN = PILL('Un mot') + ' fin', DEBUT = 'début ' + PILL('Un mot'), DEUX = 
 
 export const nom = 'éléments insécables : bord dans une pastille';
 export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
-  const clic = async (sel) => {
-    const p = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    if (!p) { echec(`${sel} absent de l'écran`); return false; }
-    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
-    return true;
-  };
-  const touche = async (key, code, vk, modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const { clic, touche } = gestes({ cdp, evalue, echec });
   // gestes : un bouton de la barre, une case de palette (couleur, surlignage) ou la fenêtre de lien remplie
   const GESTES = {
     pill: () => clic('.bmf [data-mf="pill"]'), code: () => clic('.bmf [data-mf="code"]'), bold: () => clic('.bmf [data-mf="bold"]'),
@@ -98,8 +93,8 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
     [['p'], APB, 'a ', ' b', 'pill', APB, 'Pastille sur une pastille entière : rien'],
     [['p'], FIN, 1, 3, 'code', FIN, 'Code dans le nom d\'une pastille : rien'],
     [['p'], FIN, 1, 3, 'lienSeul', FIN, 'Lien dans le nom d\'une pastille : rien'],
-    // sondé le 2026-12-05 : sur deux lignes, la voie sans formule met aussi les lignes dans le code et ajoute des lignes vides
-    [['p'], 'a ' + F('x^2') + ' b<br>c d', 'a ', 'c d', 'code', '<br><code>a </code>' + F('x^2') + '<code> b</code><br><code>c d</code><br>', 'Code sur deux lignes dont une a une formule'],
+    // ticket 06 : un code par ligne, sans ligne vide (autres cas dans code-plusieurs-lignes.mjs)
+    [['p'], 'a ' + F('x^2') + ' b<br>c d', 'a ', 'c d', 'code', '<code>a </code>' + F('x^2') + '<code> b</code><br><code>c d</code>', 'Code sur deux lignes dont une a une formule'],
     // témoins : rien ne change
     [['p'], FIN, 1, 3, 'pill', 'Un mot fin', 'témoin : Pastille dans une pastille (sélection) la retire'],
     [['p'], FIN, 2, 2, 'pill', 'Un mot fin', 'témoin : Pastille dans une pastille (curseur) la retire'],
