@@ -28,7 +28,7 @@ const PREPARER = (genre, html, a, b) => `(async () => {
   const a = ${JSON.stringify(a)}, b = ${JSON.stringify(b)};
   if (a === 'formule') r.selectNode(el.querySelector('span.formule'));
   else if (typeof a === 'string') { if (a === 'avant') r.setStartBefore(el.querySelector('span.formule')); else r.setStart(noeud(a), 0); const z = noeud(b === null ? a : b); r.setEnd(z, z.nodeValue.length); }
-  else { const [t1, o1] = pos(${a} + ${DECALAGE[genre]}), [t2, o2] = pos(${b} + ${DECALAGE[genre]}); r.setStart(t1, o1); r.setEnd(t2, o2); }
+  else { const [t1, o1] = pos(a + ${DECALAGE[genre]}), [t2, o2] = pos(b + ${DECALAGE[genre]}); r.setStart(t1, o1); r.setEnd(t2, o2); }
   const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`;
 const VALEUR = (genre) => `(() => { const b = window.ardoise.doc.pages[0].blocks.find((x) => x.id === 'ba'); return (${LIRE[genre]}).replace(/\\u200b/g, ''); })()`;
 
@@ -97,6 +97,8 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
     [['p'], APB, 'a ', ' b', 'pill', APB, 'Pastille sur une pastille entière : rien'],
     [['p'], FIN, 1, 3, 'code', FIN, 'Code dans le nom d\'une pastille : rien'],
     [['p'], FIN, 1, 3, 'lienSeul', FIN, 'Lien dans le nom d\'une pastille : rien'],
+    // sondé le 2026-12-05 : sur deux lignes, la voie sans formule met aussi les lignes dans le code et ajoute des lignes vides
+    [['p'], 'a ' + F('x^2') + ' b<br>c d', 'a ', 'c d', 'code', '<br><code>a </code>' + F('x^2') + '<code> b</code><br><code>c d</code><br>', 'Code sur deux lignes dont une a une formule'],
     // témoins : rien ne change
     [['p'], FIN, 1, 3, 'pill', 'Un mot fin', 'témoin : Pastille dans une pastille (sélection) la retire'],
     [['p'], FIN, 2, 2, 'pill', 'Un mot fin', 'témoin : Pastille dans une pastille (curseur) la retire'],
@@ -115,17 +117,42 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
     }
   }
 
-  // Code sur une formule entière : sélection du premier au dernier morceau ; Ctrl+Z rend le HTML d'avant
-  await evalue(PREPARER('p', AFB, 'a ', ' b')); await compterEtapes();
-  await GESTES.code();
-  const attenduAfb = '<code>a </code>' + F('x^2') + '<code> b</code>';
-  if ((await resultat('p', attenduAfb, AFB)) === attenduAfb) {
+  // Code ou Lien sur un élément entier : sélection du premier au dernier morceau ; Ctrl+Z rend le HTML d'avant
+  for (const [depart, geste, premier, dernier, attendu, quoi] of [
+    [AFB, 'code', '<code>a </code>', '<code> b</code>', '<code>a </code>' + F('x^2') + '<code> b</code>', 'Code sur une formule'],
+    [AFB, 'link', LIEN('a '), LIEN(' b'), LIEN('a ') + F('x^2') + LIEN(' b'), 'Lien sur une formule'],
+    [APB, 'link', LIEN('a '), LIEN(' b'), LIEN('a ') + PILL('Un mot') + LIEN(' b'), 'Lien sur une pastille'],
+  ]) {
+    await evalue(PREPARER('p', depart, 'a ', ' b')); await compterEtapes();
+    await GESTES[geste]();
+    if ((await resultat('p', attendu, depart)) !== attendu) { echec(`${quoi} avant Ctrl+Z`); continue; }
     const sel = await evalue(`(() => { const r = getSelection().getRangeAt(0), a = r.startContainer.childNodes[r.startOffset], z = r.endContainer.childNodes[r.endOffset - 1];
       return (a && a.outerHTML) + '…' + (z && z.outerHTML); })()`); mesure();
-    if (sel !== '<code>a </code>…<code> b</code>') echec(`sélection après Code sur une formule : ${sel}`);
-    await etapePosee('Code sur une formule'); await touche('z', 'KeyZ', 90, 2);
-    const hz = await resultat('p', AFB, attenduAfb); mesure();
-    if (hz !== AFB) echec(`Ctrl+Z après Code sur une formule : ${hz}`);
+    if (sel.replace(/ (target|rel)="[^"]*"/g, '') !== (premier + '…' + dernier).replace(/ (target|rel)="[^"]*"/g, '')) echec(`sélection après ${quoi} : ${sel}`);
+    await etapePosee(quoi); await touche('z', 'KeyZ', 90, 2);
+    const hz = await resultat('p', depart, attendu); mesure();
+    if (hz !== depart) echec(`Ctrl+Z après ${quoi} : ${hz}, attendu ${depart}`);
+  }
+  // Code sur une espace sans chasse seule, sans élément insécable : enveloppée comme avant (l'enregistrement retire ce code vide)
+  await evalue(PREPARER('p', 'Unmot', 2, 2));
+  await cdp('Input.insertText', { text: '\u200b' });
+  await evalue(`(() => { const el = document.querySelector('.fld[data-b="ba"]'), w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && t.nodeValue.indexOf('\u200b') < 0);
+    const i = t.nodeValue.indexOf('\u200b'), r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 1); getSelection().removeAllRanges(); getSelection().addRange(r); return true; })()`);
+  await GESTES.code();
+  const zw = await jusqua(evalue, `document.querySelector('.fld[data-b="ba"] code') ? document.querySelector('.fld[data-b="ba"] .lg').innerHTML : ''`, 1000); mesure();
+  if (zw !== 'Un<code>\u200b</code>mot') echec(`Code sur une espace sans chasse seule : ${JSON.stringify(zw)}, attendu le code posé comme avant`);
+  // un geste refusé ne change pas la sélection affichée
+  for (const [depart, a, b, geste, texte, quoi] of [
+    [FIN, 3, 10, 'pill', 'mot fin', 'Pastille à cheval refusée'],
+    [PILL('Un mot') + PILL('Deux'), 3, 8, 'code', 'motDe', 'Code entre deux pastilles voisines refusé'],
+    [AFB, 'formule', null, 'code', null, 'Code sur la formule seule refusé'],
+  ]) {
+    await evalue(PREPARER('p', depart, a, b));
+    const avant = await evalue(`(() => { const r = getSelection().getRangeAt(0); return [r.startContainer.nodeName, r.startOffset, r.endContainer.nodeName, r.endOffset, getSelection().toString()].join('|'); })()`);
+    await GESTES[geste]();
+    await resultat('p', depart, depart);
+    const apres = await evalue(`(() => { const r = getSelection().getRangeAt(0); return [r.startContainer.nodeName, r.startOffset, r.endContainer.nodeName, r.endOffset, getSelection().toString()].join('|'); })()`); mesure();
+    if (apres !== avant || (texte !== null && !avant.endsWith('|' + texte))) echec(`${quoi} : sélection ${apres}, avant ${avant}`);
   }
   // Code sur la formule seule : pas d'étape d'historique
   await evalue(PREPARER('p', AFB, 'formule', null)); await compterEtapes();

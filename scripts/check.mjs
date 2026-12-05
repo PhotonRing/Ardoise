@@ -191,8 +191,8 @@ const ANCIENS = [
     "var C = 'span.pill', D = 'span.formule', E = n.closest('a, span.pill');", "// $$('span.pill, span.formule', el)",
     "if (n.classList.contains('pill') ||", "    n.classList.contains('formule')) y();", "if (n.classList.contains('pill')) z();",
     "/* 'span.pill, code' */ var F = 'span.pill > code';", 'var G = "span.formule, span.pill, a";'];
-  const attendues = fautesInsecables('x.js', exprès.join('\n')).map((f) => f.split(' ')[0]);
-  if (attendues.join() !== 'x.js:1,x.js:2,x.js:7,x.js:9,x.js:10') throw new Error(`éléments insécables : le garde-fou ne refuse plus les lignes fautives écrites exprès (${attendues.join(', ')})`);
+  const obtenues = fautesInsecables('x.js', exprès.join('\n')).map((f) => f.split(' ')[0]);
+  if (obtenues.join() !== 'x.js:1,x.js:2,x.js:7,x.js:9,x.js:10') throw new Error(`éléments insécables : le garde-fou ne refuse plus les lignes fautives écrites exprès (${obtenues.join(', ')})`);
   const fautes = EDITION.flatMap((f) => fautesInsecables(f, js(f)));
   if (fautes.length) throw new Error(`éléments insécables : liste en dur revenue dans un fichier d'édition (${REMEDE})\n${fautes.join('\n')}`);
   console.log(`éléments insécables : OK (${EDITION.length} fichiers d'édition sans liste en dur de la pastille, de la formule et du code)`);

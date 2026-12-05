@@ -663,30 +663,36 @@ document.addEventListener('selectionchange', function () {
   if (a && a.tagName === 'A') showLinkTip(a); else hideLinkTip();
   if (a && a.tagName === 'SPAN') showPillTip(a); else hidePillTip();
 });
+// la plage de travail est une copie : la sélection affichée ne change qu'au succès
 function wrapInline(tag, cls, href, fld) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
-  var r = s.getRangeAt(0), r0 = r.cloneRange(); repousserHorsInsecables(r, fld);
-  // Pastille sur un élément insécable : rien, sans étape ; bord repoussé hors d'une pastille : Code et Lien la laissent dehors
-  if (cls === 'pill' && r.cloneContents().querySelector(ELEMENTS_INSECABLES)) return;
-  var debut = r.compareBoundaryPoints(Range.START_TO_START, r0) !== 0, fin = r.compareBoundaryPoints(Range.END_TO_END, r0) !== 0;
-  if (debut) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
-  if (fin) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
-  if (r.collapsed || !sansZ(r.toString())) return;
-  if (!cls && r.cloneContents().querySelector(ELEMENTS_INSECABLES)) return envelopperAutour(s, r, tag, href, fld);
-  var el = document.createElement(tag); if (cls) el.className = cls; if (href) el.setAttribute('href', href);
+  var choisie = s.getRangeAt(0), r = repousserHorsInsecables(choisie.cloneRange(), fld);
+  if (cls) { if (contientInsecable(r)) return; }   // Pastille sur un élément insécable : rien, sans étape
+  else {
+    // bord repoussé hors d'une pastille : Code et Lien la laissent dehors ; plage rognée sans texte : rien
+    var debutRepousse = r.compareBoundaryPoints(Range.START_TO_START, choisie) !== 0, finRepousse = r.compareBoundaryPoints(Range.END_TO_END, choisie) !== 0;
+    if (debutRepousse) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
+    if (finRepousse) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
+    if ((debutRepousse || finRepousse) && (r.collapsed || !sansZ(r.toString()))) return;
+    if (contientInsecable(r)) return envelopperAutour(s, r, tag, href, fld);
+  }
+  var el = nouvelleForme(tag, cls, href);
   el.appendChild(r.extractContents());
-  $$(tag === 'span' ? 'span.pill' : tag, el).forEach(unwrap);   // même famille seulement : une couleur ou un surlignage enveloppé reste
+  defaireMemeForme(tag, el);
   r.insertNode(el);
   s.removeAllRanges(); var nr2 = document.createRange(); nr2.selectNodeContents(el); s.addRange(nr2);
   fire(fld);
   return el;
 }
+function nouvelleForme(tag, cls, href) { var e = document.createElement(tag); if (cls) e.className = cls; if (href) e.setAttribute('href', href); return e; }
+// même famille seulement : une couleur ou un surlignage enveloppé reste
+function defaireMemeForme(tag, racine) { $$(tag === 'span' ? 'span.pill' : tag, racine).forEach(unwrap); }
 // Code ou Lien sur une plage qui contient un élément insécable : posé sur chaque morceau de texte entre eux, l'élément
 // reste dehors ; aucun morceau avec du texte : rien. La sélection va du premier au dernier morceau
 function envelopperAutour(s, r, tag, href, fld) {
-  var faire = function () { var e = document.createElement(tag); if (href) e.setAttribute('href', href); return e; };
+  var faire = function () { return nouvelleForme(tag, '', href); };
   if (!envelopperMorceaux(r.cloneContents(), faire).length) return;
-  var f = r.extractContents(); $$(tag, f).forEach(unwrap);
+  var f = r.extractContents(); defaireMemeForme(tag, f);
   var m = envelopperMorceaux(f, faire);
   r.insertNode(f);
   var nr = document.createRange(); nr.setStartBefore(m[0]); nr.setEndAfter(m[m.length - 1]); s.removeAllRanges(); s.addRange(nr);
