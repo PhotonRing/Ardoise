@@ -1,9 +1,8 @@
 name: CI
 
+# pull_request seul : un push sur une branche avec PR lançait deux runs identiques ; le hook pre-push local couvre les branches sans PR
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
 
 jobs:
   build:
