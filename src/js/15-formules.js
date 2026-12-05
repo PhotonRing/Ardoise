@@ -18,7 +18,7 @@ function peindreFormulesDans(el) {
 function saisieDollars(fld) {
   var s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return null;
   var n = s.anchorNode, off = s.anchorOffset; if (!n || n.nodeType !== 3 || !fld.contains(n)) return null;
-  var dans = n.parentNode.closest('span.pill, span.formule, code, a'); if (dans && fld.contains(dans)) return null;
+  var dans = n.parentNode.closest(ZONES_SANS_SAISIE_AUTO); if (dans && fld.contains(dans)) return null;
   var x = dollarsFermes(n.nodeValue.slice(0, off), n.nodeValue.slice(off)); if (!x) return null;
   var source = x.source.replace(SANS_CHASSE_RE, ''); if (!source.trim()) return null;
   return { noeud: n, debut: x.debut, fin: off, source: source };
@@ -47,7 +47,7 @@ function formuleVoisine(fld, dir) {
   var s = getSelection(); if (!s.rangeCount || !s.isCollapsed || !fld.contains(s.anchorNode)) return null;
   var n = s.anchorNode, off = s.anchorOffset, zw = [], x;
   var apres = function (c) {   // nœud voisin de c dans le sens dir, en sortant des enveloppes en ligne
-    while (!(dir > 0 ? c.nextSibling : c.previousSibling)) { c = c.parentNode; if (c === fld || !ENVELOPPE_RE.test(c.nodeName) || c.matches('span.pill')) return null; }
+    while (!(dir > 0 ? c.nextSibling : c.previousSibling)) { c = c.parentNode; if (c === fld || !ENVELOPPE_RE.test(c.nodeName) || estInsecable(c)) return null; }
     return dir > 0 ? c.nextSibling : c.previousSibling;
   };
   if (n.nodeType === 3) {
@@ -60,7 +60,7 @@ function formuleVoisine(fld, dir) {
     if (x.nodeType === 3) { if (x.nodeValue.replace(SANS_CHASSE_RE, '')) return null; zw.push([x, 0, x.nodeValue.length]); x = apres(x); continue; }
     if (x.nodeType !== 1) return null;
     if (x.matches('span.formule')) return { f: x, zw: zw };
-    if (!ENVELOPPE_RE.test(x.nodeName) || x.matches('span.pill') || !x.firstChild) return null;
+    if (!ENVELOPPE_RE.test(x.nodeName) || estInsecable(x) || !x.firstChild) return null;
     x = dir > 0 ? x.firstChild : x.lastChild;
   }
   return null;

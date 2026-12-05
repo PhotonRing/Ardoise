@@ -360,7 +360,7 @@ function couperAutour(haut, r) {
   var bout = function (avant) {
     var b = document.createRange();
     if (avant) { b.setStart(haut, 0); b.setEnd(deb, debO); } else { b.setStart(fin, finO); b.setEnd(haut, haut.childNodes.length); }
-    var f = b.extractContents(); if (!sansZ(f.textContent) && !f.querySelector('br, span.pill')) return;
+    var f = b.extractContents(); if (!sansZ(f.textContent) && !f.querySelector('br, ' + ELEMENTS_INSECABLES)) return;
     // éléments vidés par la coupe (le reste d'un gras coupé à son bord) retirés
     Array.prototype.slice.call(f.querySelectorAll('*')).reverse().forEach(function (x) { if (!x.textContent && !x.matches('br') && !x.querySelector('br')) x.remove(); });
     var c = haut.cloneNode(false); c.appendChild(f); haut.parentNode.insertBefore(c, avant ? haut : haut.nextSibling);
@@ -372,6 +372,7 @@ function couperAutour(haut, r) {
 function appliquerTeinte(famille, cls) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
   var r = s.getRangeAt(0), fld = fieldOf(r.commonAncestorContainer); if (!fld || !fld.hasAttribute('data-rich')) return;
+  repousserHorsInsecables(r, fld);   // bord dans une pastille : la teinte prend la pastille entière
   // ancêtre de la famille qui englobe la sélection : coupé en trois (avant, sélection, après), les deux bouts gardent leur teinte
   var n = r.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
   for (; n && n !== fld; n = n.parentNode) if (deLaFamille(n, famille)) haut = n;
@@ -449,28 +450,25 @@ function deForme(n) {
   if (/^(B|I|U|S|STRIKE|CODE|A|STRONG|EM)$/.test(n.tagName)) return true;
   return n.tagName === 'SPAN' && (deLaFamille(n, 'couleur') || deLaFamille(n, 'surlignage'));
 }
-function intact(n) { return n.nodeType === 1 && n.tagName === 'SPAN' && (n.classList.contains('pill') || n.classList.contains('formule')); }   // pastille ou formule
 function sansForme(n) {
-  if (intact(n)) return;   // pastille : intacte, contenu compris
+  if (estInsecable(n)) return;   // élément insécable : gardé, contenu compris
   Array.prototype.slice.call(n.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); });
   if (n.nodeType === 1 && deForme(n)) { if (n.tagName === 'SPAN') { retirerFamille(n, 'couleur'); if (n.parentNode) retirerFamille(n, 'surlignage'); } else unwrap(n); }
 }
 // plage r d'une seule borne (le champ, ou une ligne d'un bloc texte) : rend le premier et le dernier nœud effacés, ou null
 function effacerPlage(r, fld) {
   // un bord dans une pastille est repoussé hors d'elle (jamais coupée) ; une sélection dans une pastille reste dedans
-  var garde = function (n) { for (; n && n !== fld; n = n.parentNode) if (intact(n)) return n; return null; };
-  var g1 = garde(r.startContainer), g2 = garde(r.endContainer);
-  if (g1 !== g2) { if (g1) r.setStartBefore(g1); if (g2) r.setEndAfter(g2); }
+  repousserHorsInsecables(r, fld);
   // forme la plus haute qui englobe la sélection, sans franchir une pastille : coupée en trois
   var n = r.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
-  for (; n && n !== fld && !intact(n); n = n.parentNode) if (deForme(n)) haut = n;
+  for (; n && n !== fld && !estInsecable(n); n = n.parentNode) if (deForme(n)) haut = n;
   if (haut) r = couperAutour(haut, r);
   var f = r.extractContents();
   Array.prototype.slice.call(f.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); });
   var premier = f.firstChild, dernier = f.lastChild; if (!premier) return null;
   r.insertNode(f);
   // formes vidées aux bords de la sélection (extractContents y laisse des éléments vides) retirées
-  Array.prototype.slice.call(fld.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, span.pill')) x.remove(); });
+  Array.prototype.slice.call(fld.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, ' + ELEMENTS_INSECABLES)) x.remove(); });
   return [premier, dernier];
 }
 function effacerForme(s, r, fld) {
@@ -500,6 +498,7 @@ function inlineAction(kind) {
   if (kind === 'code') tag = 'code';
   else if (kind === 'link' || kind === 'pagelink') tag = 'a';
   else cls = 'pill';
+  if (!cls && ancestor(estInsecable)) return;   // Code ou Lien dans le nom d'une pastille : rien
   var existing = ancestor(function (n) {
     if (tag === 'code') return n.tagName === 'CODE';
     if (tag === 'a') return n.tagName === 'A';
@@ -664,16 +663,55 @@ document.addEventListener('selectionchange', function () {
   if (a && a.tagName === 'A') showLinkTip(a); else hideLinkTip();
   if (a && a.tagName === 'SPAN') showPillTip(a); else hidePillTip();
 });
+// la plage de travail est une copie : la sélection affichée ne change qu'au succès
 function wrapInline(tag, cls, href, fld) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
-  var r = s.getRangeAt(0);
-  var el = document.createElement(tag); if (cls) el.className = cls; if (href) el.setAttribute('href', href);
+  var choisie = s.getRangeAt(0), r = repousserHorsInsecables(choisie.cloneRange(), fld);
+  if (cls) { if (contientInsecable(r)) return; }   // Pastille sur un élément insécable : rien, sans étape
+  else {
+    // bord repoussé hors d'une pastille : Code et Lien la laissent dehors ; plage rognée sans texte : rien
+    var debutRepousse = r.compareBoundaryPoints(Range.START_TO_START, choisie) !== 0, finRepousse = r.compareBoundaryPoints(Range.END_TO_END, choisie) !== 0;
+    if (debutRepousse) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
+    if (finRepousse) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
+    if ((debutRepousse || finRepousse) && (r.collapsed || !sansZ(r.toString()))) return;
+    if (contientInsecable(r)) return envelopperAutour(s, r, tag, href, fld);
+  }
+  var el = nouvelleForme(tag, cls, href);
   el.appendChild(r.extractContents());
-  $$(tag === 'span' ? 'span.pill' : tag, el).forEach(unwrap);   // même famille seulement : une couleur ou un surlignage enveloppé reste
+  defaireMemeForme(tag, el);
   r.insertNode(el);
   s.removeAllRanges(); var nr2 = document.createRange(); nr2.selectNodeContents(el); s.addRange(nr2);
   fire(fld);
   return el;
+}
+function nouvelleForme(tag, cls, href) { var e = document.createElement(tag); if (cls) e.className = cls; if (href) e.setAttribute('href', href); return e; }
+// même famille seulement : une couleur ou un surlignage enveloppé reste
+function defaireMemeForme(tag, racine) { $$(tag === 'span' ? 'span.pill' : tag, racine).forEach(unwrap); }
+// Code ou Lien sur une plage qui contient un élément insécable : posé sur chaque morceau de texte entre eux, l'élément
+// reste dehors ; aucun morceau avec du texte : rien. La sélection va du premier au dernier morceau
+function envelopperAutour(s, r, tag, href, fld) {
+  var faire = function () { return nouvelleForme(tag, '', href); };
+  if (!envelopperMorceaux(r.cloneContents(), faire).length) return;
+  var f = r.extractContents(); defaireMemeForme(tag, f);
+  var m = envelopperMorceaux(f, faire);
+  r.insertNode(f);
+  var nr = document.createRange(); nr.setStartBefore(m[0]); nr.setEndAfter(m[m.length - 1]); s.removeAllRanges(); s.addRange(nr);
+  fire(fld);
+}
+// enfants voisins sans élément insécable enveloppés ensemble par faire() s'ils ont du texte ; une forme qui contient un
+// élément insécable (gras autour d'une formule) est parcourue à son tour. Rend les enveloppes posées
+function envelopperMorceaux(parent, faire, morceaux) {
+  morceaux = morceaux || []; var suite = [];
+  var clore = function () {
+    if (sansZ(suite.map(function (x) { return x.textContent; }).join(''))) { var e = faire(); parent.insertBefore(e, suite[0]); suite.forEach(function (x) { e.appendChild(x); }); morceaux.push(e); }
+    suite = [];
+  };
+  Array.prototype.slice.call(parent.childNodes).forEach(function (c) {
+    if (c.nodeType !== 1 || !(estInsecable(c) || c.querySelector(ELEMENTS_INSECABLES))) { suite.push(c); return; }
+    clore(); if (!estInsecable(c)) envelopperMorceaux(c, faire, morceaux);
+  });
+  clore();
+  return morceaux;
 }
 function fire(fld) { fld.dispatchEvent(new Event('input', { bubbles: true })); }
 
