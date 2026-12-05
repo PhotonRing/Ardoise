@@ -31,28 +31,28 @@ function officeCadreTitre(segs, x) { return '<p style="margin-top:0pt;margin-bot
 
 /* ---------- Encadré ---------- */
 var ENCADRE_VARIANTES = ['warn', 'info', 'bad', 'ok', 'line'];   // Attention, Info, Alerte, Succès, Trait seul
+function encadreVariante(v) { return ENCADRE_VARIANTES.indexOf(v) >= 0 ? v : 'warn'; }
 T.note = { label: 'Encadré', ic: '!', desc: 'Attention, info, alerte, succès', kw: 'note encadre callout alerte', make: function () { return { variant: 'warn', html: '' }; }, sans: ['libelle'],
   // style dans sa liste (Attention par défaut) ; un document d'une version plus récente garde ses valeurs
-  normaliser: function (nb, b, newer) { if (!newer && ENCADRE_VARIANTES.indexOf(nb.variant) < 0) nb.variant = 'warn'; },
+  normaliser: function (nb, b, newer) { if (!newer) nb.variant = encadreVariante(nb.variant); },
   rendu: function (b, x) {
     var f = x.f;
-    return '<div class="note n-' + esc(b.variant || 'warn') + '">' + f('p', '', 'html', b.html, { ph: 'Texte de l’encadré', ml: 1 }) + '</div>';
+    return '<div class="note n-' + encadreVariante(b.variant) + '">' + f('p', '', 'html', b.html, { ph: 'Texte de l’encadré', ml: 1 }) + '</div>';
   },
   reglages: function (b) { return '<select data-act="set" data-prop="variant" title="Style">' + opt('warn', b.variant, 'Attention') + opt('info', b.variant, 'Info') + opt('bad', b.variant, 'Alerte') + opt('ok', b.variant, 'Succès') + opt('line', b.variant, 'Trait seul') + '</select>'; },
   elements: function (b, x) {
     var S = x.S, para = x.para, out = [];
-    var nv = ['warn', 'info', 'bad', 'ok'].indexOf(b.variant) >= 0 ? b.variant : 'warn';
+    var nv = encadreVariante(b.variant); if (nv === 'line') nv = 'warn';   // Trait seul : cadre de ton Attention
     out.push({ t: 'cadre', fond: OFFICE_CLAIR[nv + '-soft'], barre: OFFICE_CLAIR[nv], contenu: [para(S(b.html))] });
     return out;
   },
   // encadré (.note) : fond *-soft et trait de 3 px à gauche ; « Trait seul » (.n-line) sans fond, trait Attention, gras en couleur du trait
   office: function (b, x) {
-    var v = b.variant, C = x.C, segs = x.S(b.html);
+    var v = encadreVariante(b.variant), C = x.C, segs = x.S(b.html);
     if (v === 'line') {
       segs = segs.map(function (g) { var c = {}, k; for (k in g) c[k] = g[k]; if (c.gras && !c.saut && !c.pastille) c.couleur = C.warn; return c; });
       return officeCadreUne('<p style="margin-top:0pt;margin-bottom:0pt">' + x.segs(segs) + '</p>', 'border:1px solid ' + C.surface + ';border-left:3px solid ' + C.warn + ';padding:3pt 0 3pt 9pt');
     }
-    if (['warn', 'info', 'bad', 'ok'].indexOf(v) < 0) v = 'warn';
     return officeCadreUne('<p style="margin-top:0pt;margin-bottom:0pt">' + x.segs(segs) + '</p>', 'background:' + C[v + '-soft'] + ';border:1px solid ' + C[v + '-soft'] + ';border-left:3px solid ' + C[v] + ';padding:7.5pt 10.5pt');
   }
 };

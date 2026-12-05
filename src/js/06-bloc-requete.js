@@ -5,7 +5,7 @@
 /* Copier pour Office : kanban (.kb-*) et Bloc requête dans chacune de ses vues (.q-*), d'après page.css. Les résultats et les comptes
    viennent des fonctions de l'écran (07-requetes.js, queryResult) : le collage montre ce qu'Ardoise affiche. */
 // ton de la priorité d'une carte (couleurs claires de x.C)
-function officeReqPrioTon(p) { return kbPrioValide(p) ? { p1: 'bad', p2: 'warn', p3: 'info' }[p] : null; }
+function officeReqPrioTon(p) { return kbPrioOk(p) ? { p1: 'bad', p2: 'warn', p3: 'info' }[p] : null; }
 // paragraphe sous un autre dans une carte (Writer : raccourci margin à 0 en tête)
 function officeReqLigne(contenu, style) { return '<p style="margin-top:4.5pt;margin-bottom:0pt;' + (style || '') + '">' + contenu + '</p>'; }
 function officeReqGris(contenu, x) { return '<span style="color:' + x.C.muted + '">' + contenu + '</span>'; }
@@ -219,7 +219,7 @@ function officeCartesKanban(cards, S, txt, para) {
   cards.forEach(function (k) {
     out.push(para(officeMettreForme(S(k.title), 'gras', true)));
     if (!officeVide(S(k.html))) out.push(para(S(k.html)));
-    var meta = [k.due ? 'Échéance : ' + kbDate(k.due, true) : '', k.who ? 'Responsable : ' + String(k.who).trim() : '', kbPrioValide(k.prio) ? 'Priorité ' + k.prio.toUpperCase() + ' (' + KB_PRIO[k.prio] + ')' : ''].filter(Boolean);
+    var meta = [k.due ? 'Échéance : ' + kbDate(k.due, true) : '', k.who ? 'Responsable : ' + String(k.who).trim() : '', kbPrioOk(k.prio) ? 'Priorité ' + k.prio.toUpperCase() + ' (' + KB_PRIO[k.prio] + ')' : ''].filter(Boolean);
     if (meta.length) out.push(para([txt(meta.join(' · '), { couleur: OFFICE_CLAIR.muted })]));
   });
   return out;
@@ -230,7 +230,7 @@ function officeCarteRequete(b, r, S, txt, para, source) {
   var k = r.kb, out = [para(officeMettreForme(S(k.title), 'gras', true))], meta = [];
   var fin = function () { if (meta.length) out.push(para([txt(meta.join(' · '), { couleur: OFFICE_CLAIR.muted })])); meta = []; };
   qChampsAffiches(b).forEach(function (c) {
-    if (c.cle === 'priorite') { if (kbPrioValide(k.prio)) meta.push('Priorité ' + k.prio.toUpperCase() + ' (' + KB_PRIO[k.prio] + ')'); }
+    if (c.cle === 'priorite') { if (kbPrioOk(k.prio)) meta.push('Priorité ' + k.prio.toUpperCase() + ' (' + KB_PRIO[k.prio] + ')'); }
     else if (c.cle === 'echeance') { if (k.due) meta.push('Échéance : ' + kbDate(k.due, true)); }
     else if (c.cle === 'responsable') { if (String(k.who || '').trim()) meta.push('Responsable : ' + String(k.who).trim()); }
     else {

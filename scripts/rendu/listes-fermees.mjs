@@ -14,9 +14,11 @@ test('listes fermées : variant du code et liens de chronologie piégés après 
     { id: 'cd', type: 'code', code: 'x' },
     { id: 'tv', type: 'timeline', items: [ev({}), ev({})] },
     { id: 'th', type: 'timeline', orient: 'h', items: [ev({}), ev({})] },
+    { id: 'nt', type: 'note', html: 'x' },
   ]));
-  const [cd, tv, th] = d.pages[0].blocks;
-  cd.variant = PIEGE; tv.items[0].segs = PIEGE; th.items[0].segs = PIEGE;
+  const [cd, tv, th, nt] = d.pages[0].blocks;
+  cd.variant = PIEGE; tv.items[0].segs = PIEGE; th.items[0].segs = PIEGE; nt.variant = PIEGE;
+  vrai(/class="note n-warn"/.test(ctx.renderPage(d, { page: 0, view: 'read' })), 'style d’encadré inconnu : Attention');
   for (const view of ['read', 'edit']) egal(charges(ctx.renderPage(d, { page: 0, view })), 0, view + ' : charge injectée');
   const h = ctx.renderPage(d, { page: 0, view: 'edit' });
   vrai(/class="ta-wrap v-dark"/.test(h), 'variant inconnu : éditeur sombre');
@@ -76,4 +78,14 @@ test('listes fermées : une priorité de carte hors de P1, P2, P3 (clé hérité
     vrai(!/constructor/i.test(h), view + ' : priorité héritée rendue');
     vrai(/P1/.test(h), view + ' : P1 rendue');
   }
+});
+
+test('listes fermées : la carte et la chronologie d’un document d’une version plus récente gardent leurs valeurs', () => {
+  const { d } = monter({ v: 999, title: 'D', pages: [{ title: 'A', blocks: [
+    { id: 'm', type: 'map', bg: 'relief', markers: [{ lat: 1, lon: 2, color: 'violet' }] },
+    { id: 't', type: 'timeline', orient: 'diag', segPos: 'milieu', items: [ev({ color: 'violet', segs: 'vague' })] },
+  ] }] });
+  const [m, t] = d.pages[0].blocks;
+  egal([m.bg, m.markers[0].color], ['relief', 'violet']);
+  egal([t.orient, t.segPos, t.items[0].color, t.items[0].segs], ['diag', 'milieu', 'violet', 'vague']);
 });

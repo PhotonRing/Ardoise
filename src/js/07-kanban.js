@@ -5,8 +5,8 @@ function kbNewCard() { return { id: uid(), title: '', html: '', due: '', who: ''
 // priorité : P1 (haute, cadre rouge), P2 (moyenne, orange), P3 (basse, bleu) ; absente par défaut
 var KB_PRIO = { p1: 'haute', p2: 'moyenne', p3: 'basse' };
 // priorité admise : clé propre de KB_PRIO (une clé héritée, constructor ou toString, n'en est pas une)
-function kbPrioValide(p) { return typeof p === 'string' && Object.prototype.hasOwnProperty.call(KB_PRIO, p); }
-function kbPrio(p) { return kbPrioValide(p) ? '<span class="kb-prio ' + p + '" title="Priorité ' + KB_PRIO[p] + '">' + p.toUpperCase() + '</span>' : ''; }
+function kbPrioOk(p) { return typeof p === 'string' && Object.prototype.hasOwnProperty.call(KB_PRIO, p); }
+function kbPrio(p) { return kbPrioOk(p) ? '<span class="kb-prio ' + p + '" title="Priorité ' + KB_PRIO[p] + '">' + p.toUpperCase() + '</span>' : ''; }
 function kbToday(n, u) {
   // date du jour (aaaa-mm-jj), ou dans n jours (u = 'j'), semaines ('s') ou mois ('m')
   var d = new Date(); d.setHours(12, 0, 0, 0);
@@ -93,15 +93,15 @@ function kanbanHTML(b, ctx, f) {
         '<button type="button" data-act="kb-col-del" data-i="' + ci + '" title="Supprimer la colonne">×</button></span>' : '') + '</div>' +
       '<div class="kb-list" data-ci="' + ci + '">' + cards.map(function (k, ki) {
         var base = 'cols.' + ci + '.cards.' + ki, meta, deps = kbDepLines(b, k, index, st);
-        if (e) meta = '<div class="kb-meta"><select class="kb-prio-in' + (kbPrioValide(k.prio) ? ' ' + k.prio : '') + '" data-b="' + b.id + '" data-k="' + base + '.prio" title="Priorité (facultative)">' +
+        if (e) meta = '<div class="kb-meta"><select class="kb-prio-in' + (kbPrioOk(k.prio) ? ' ' + k.prio : '') + '" data-b="' + b.id + '" data-k="' + base + '.prio" title="Priorité (facultative)">' +
             [['', 'Priorité'], ['p1', 'P1 · haute'], ['p2', 'P2 · moyenne'], ['p3', 'P3 · basse']].map(function (o) { return '<option value="' + o[0] + '"' + ((k.prio || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
           '<label class="kb-duei" title="Échéance (facultative)"><span aria-hidden="true">Échéance</span><input type="text" class="kb-due-in" inputmode="numeric" autocomplete="off" placeholder="dd/mm/aaaa" data-b="' + b.id + '" data-k="' + base + '.due" value="' + esc(kbDate(k.due)) + '">' +
             '<button type="button" class="kb-due-cal" data-act="kb-due-cal" title="Choisir dans le calendrier" aria-label="Choisir dans le calendrier">📅</button>' +
             '<input type="date" class="kb-due-pick" data-act="kb-due-cal" tabindex="-1" aria-hidden="true" data-b="' + b.id + '" data-k="' + base + '.due" value="' + esc(k.due || '') + '"></label>' +
           f('span', 'kb-whoi', base + '.who', k.who, { rich: false, ph: 'Responsable', nl: 1 }) +
           '<button type="button" class="kb-depb" data-kbdep="' + b.id + '|' + k.id + '" title="Cartes à finir avant celle-ci">Dépend de…</button>' + '</div>';
-        else meta = k.due || k.who || kbPrioValide(k.prio) ? '<div class="kb-meta">' + kbPrio(k.prio) + (k.due ? '<span class="kb-due' + (kbLate(k.due, last) ? ' late' : '') + '" title="Échéance">' + esc(kbDate(k.due, true)) + '</span>' : '') + kbWho(k.who) + '</div>' : '';
-        return '<article class="kb-card' + (kbPrioValide(k.prio) ? ' prio-' + k.prio : '') + (deps.blocked ? ' kb-blocked' : '') + '" data-ci="' + ci + '" data-ki="' + ki + '" data-kid="' + esc(k.id) + '"' + (e || st ? '' : ' draggable="true"') + '>' +
+        else meta = k.due || k.who || kbPrioOk(k.prio) ? '<div class="kb-meta">' + kbPrio(k.prio) + (k.due ? '<span class="kb-due' + (kbLate(k.due, last) ? ' late' : '') + '" title="Échéance">' + esc(kbDate(k.due, true)) + '</span>' : '') + kbWho(k.who) + '</div>' : '';
+        return '<article class="kb-card' + (kbPrioOk(k.prio) ? ' prio-' + k.prio : '') + (deps.blocked ? ' kb-blocked' : '') + '" data-ci="' + ci + '" data-ki="' + ki + '" data-kid="' + esc(k.id) + '"' + (e || st ? '' : ' draggable="true"') + '>' +
           (st ? '' : '<div class="kb-ctl">' + (e ? '<span class="kb-grip" title="Glisser pour déplacer">⋮⋮</span>' : '') +
           '<button type="button" class="kb-mv" data-kbmove="' + b.id + '|' + ci + '|' + ki + '" title="Déplacer vers…" aria-label="Déplacer vers une autre colonne">⇄</button>' +
           (e ? '<button type="button" class="kb-del" data-act="kb-card-del" data-ci="' + ci + '" data-ki="' + ki + '" title="Supprimer la carte">×</button>' : '') + '</div>') +

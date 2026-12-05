@@ -76,7 +76,6 @@ function chronoLien(v) { return CHRONO_LIENS.some(function (x) { return x[0] ===
 function chronologieRendu(b, x) {
   var e = x.edit, f = x.f;
   var its = b.items || [];
-  var SEGS = CHRONO_LIENS;
   // lien relu dans sa liste au point d'insertion (classe s-…) : ce qui arrive par la synchronisation ne passe pas par normalize
   var segOf = function (k) { var it = its[k] || {}; var st = chronoLien(it.segs); return { st: st, base: st === 'gap' ? 'solid' : st === 'dgap' ? 'dashed' : st, cut: st === 'gap' || st === 'dgap', label: it.segl || '' }; };
   var segRow = function (k) {
@@ -84,7 +83,7 @@ function chronologieRendu(b, x) {
     var sg = segOf(k);
     if (!e && !sg.label && !sg.cut) return '';
     var rail = sg.cut ? '<span class="rl ca s-' + sg.base + '"></span><span class="rl cb s-' + sg.base + '"></span>' : '<span class="rl full s-' + sg.base + '"></span>';
-    var body = e ? '<select class="tl-seg-sel" data-b="' + b.id + '" data-i="' + k + '" title="Type de ligne vers l’événement suivant">' + SEGS.map(function (x) { return opt(x[0], sg.st, x[1]); }).join('') + '</select>' +
+    var body = e ? '<select class="tl-seg-sel" data-b="' + b.id + '" data-i="' + k + '" title="Type de ligne vers l’événement suivant">' + CHRONO_LIENS.map(function (x) { return opt(x[0], sg.st, x[1]); }).join('') + '</select>' +
         f('span', 'tl-seg-lbl', 'items.' + k + '.segl', sg.label, { rich: false, ph: 'Libellé du lien (facultatif)', nl: 1 })
       : '';
     return '<li class="tl-v-seg' + (sg.label || e ? ' has-l' : '') + '"><div class="tl-v-slab">' + (!e && sg.label ? '<span class="tl-seg-txt">' + esc(sg.label) + '</span>' : '') + '</div>' +
