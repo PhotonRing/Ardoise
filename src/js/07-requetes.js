@@ -25,7 +25,12 @@ function docTags(d) {
   });
   return out;
 }
-function knownTagColor(d, key) { var t = d.tags && d.tags[key]; return t ? t.c : null; }   // couleur du registre, sans y inscrire le nom
+// couleur du registre, sans y inscrire le nom ; seul accès au registre des points d'insertion (classe pa-…) : une couleur hors de
+// [0, TAG_COLORS), reçue par la synchronisation qui ne passe pas par normalize, vaut une couleur inconnue
+function knownTagColor(d, key) {
+  var t = d.tags && Object.prototype.hasOwnProperty.call(d.tags, key) && d.tags[key], c = t && t.c;
+  return typeof c === 'number' && c % 1 === 0 && c >= 0 && c < TAG_COLORS ? c : null;
+}
 function tagUsage(d) {
   // noms du registre : [{ key, name, n, pages: [{ pi, title }] }] ; n compte les pastilles des textes (exceptions comprises) ;
   // le nom est celui du texte, sinon celui vu au rendu pendant la session, sinon la clé
@@ -98,8 +103,8 @@ function qRecsPortee(b, d, pi) {
       (bl.cols || []).forEach(function (c, ci) {
         (c.cards || []).forEach(function (k) {
           var dp = kbDeps(bl, k.id, index);
-          recs.push({ x: x, kb: k, bloquee: dp.blocked, attend: dp.waits, late: kbLate(k.due, ci === bl.cols.length - 1), due: String(k.due || ''), prio: KB_PRIO[k.prio] ? k.prio : '', who: tagKey(k.who || ''), col: tagKey(c.title || ''), colName: String(c.title || '').trim() || 'Colonne ' + (ci + 1), tags: pillKeys((k.title || '') + ' ' + (k.html || '')),
-            cells: [{ k: 'Titre', v: k.title }, { k: 'Colonne', v: esc(c.title || '') }, { k: 'Priorité', v: KB_PRIO[k.prio] ? k.prio.toUpperCase() : '' }, { k: 'Échéance', v: k.due ? kbDate(k.due) : '' }, { k: 'Responsable', v: esc(k.who || '') }] });
+          recs.push({ x: x, kb: k, bloquee: dp.blocked, attend: dp.waits, late: kbLate(k.due, ci === bl.cols.length - 1), due: String(k.due || ''), prio: kbPrioOk(k.prio) ? k.prio : '', who: tagKey(k.who || ''), col: tagKey(c.title || ''), colName: String(c.title || '').trim() || 'Colonne ' + (ci + 1), tags: pillKeys((k.title || '') + ' ' + (k.html || '')),
+            cells: [{ k: 'Titre', v: k.title }, { k: 'Colonne', v: esc(c.title || '') }, { k: 'Priorité', v: kbPrioOk(k.prio) ? k.prio.toUpperCase() : '' }, { k: 'Échéance', v: k.due ? kbDate(k.due) : '' }, { k: 'Responsable', v: esc(k.who || '') }] });
         });
       });
     } else if ((b.src || 'facts') === 'facts' && bl.type === 'facts') {
