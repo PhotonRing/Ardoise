@@ -37,8 +37,10 @@ const BLOCS = [
   { id: P(), type: 'query', src: 'kanban', scope: 'pg:' + PAGE, view: 'table', filtres: [{ id: P(), prop: 'kbWho', vals: ['-'] }] },
   { id: P(), type: 'footer', html: 'Pied' },
 ];
+// document du sujet, repris par les vérifications manuelles (fichier d'essai)
+export const DOCUMENT = { title: 'Identifiants piégés', pages: [{ id: PAGE, title: 'Accueil', blocks: BLOCS }] };
 const CHARGER = `(() => { window.__charges = []; window.__x = (k) => window.__charges.push(k);
-  const d = JSON.parse(JSON.stringify(window.ardoise.doc)); d.pages = [{ id: ${JSON.stringify(PAGE)}, title: 'Accueil', blocks: ${JSON.stringify(BLOCS)} }];
+  const d = JSON.parse(JSON.stringify(window.ardoise.doc)); d.pages = ${JSON.stringify(DOCUMENT.pages)};
   return window.ardoise.load(d); })()`;
 // attributs on* et URL javascript: hors des copies du code de l'application
 const SCAN = `(() => { const out = [];
