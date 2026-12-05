@@ -30,7 +30,10 @@ function officeCadreEtiquette(texte, x) { return officeEtiquette(officeTexteSegs
 function officeCadreTitre(segs, x) { return '<p style="margin-top:0pt;margin-bottom:0pt;font-family:' + OFFICE_POLICES.titre + ';font-weight:600"><span style="color:' + x.acc + '">▾</span>&nbsp;' + x.segs(segs) + '</p>'; }
 
 /* ---------- Encadré ---------- */
-T.note = { label: 'Encadré', ic: '!', desc: 'Attention, info, alerte, succès', kw: 'note encadre callout alerte', make: function () { return { variant: 'warn', html: '' }; }, sans: ['normaliser', 'libelle'],
+var ENCADRE_VARIANTES = ['warn', 'info', 'bad', 'ok', 'line'];   // Attention, Info, Alerte, Succès, Trait seul
+T.note = { label: 'Encadré', ic: '!', desc: 'Attention, info, alerte, succès', kw: 'note encadre callout alerte', make: function () { return { variant: 'warn', html: '' }; }, sans: ['libelle'],
+  // style dans sa liste (Attention par défaut) ; un document d'une version plus récente garde ses valeurs
+  normaliser: function (nb, b, newer) { if (!newer && ENCADRE_VARIANTES.indexOf(nb.variant) < 0) nb.variant = 'warn'; },
   rendu: function (b, x) {
     var f = x.f;
     return '<div class="note n-' + esc(b.variant || 'warn') + '">' + f('p', '', 'html', b.html, { ph: 'Texte de l’encadré', ml: 1 }) + '</div>';

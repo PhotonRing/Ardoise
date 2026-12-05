@@ -1,6 +1,9 @@
 /* ---------- Famille carte et chronologie (types map et timeline) ---------- */
 // Pas de facette office : Copier pour Office passe par les éléments neutres (officeHtmlElements) ou l'image préparée. Les aides
-// partagées avec le moteur de carte (chView, choroPanel, mapShapeAlive, MapKit, MK_COLORS) et opt, tog, act restent dans 07-rendu.js.
+// partagées avec le moteur de carte (chView, choroPanel, mapShapeAlive, MapKit) et opt, tog, act restent dans 07-rendu.js.
+
+// couleurs d'un point, d'une zone, d'un itinéraire ou d'un événement : valeur et nom (ici, pour la normalisation sans rendu)
+var MK_COLORS = [['accent', 'Accent'], ['ok', 'Vert'], ['bad', 'Rouge'], ['warn', 'Orange'], ['info', 'Bleu']];
 
 // carte : conteneur de la carte, liste des éléments en lecture ; outils et panneau « Éléments de la carte » en édition
 function carteRendu(b, x) {
@@ -66,12 +69,16 @@ function carteRendu(b, x) {
           }).join('') : '') + '</div>';
       }).join('') + '</div></div></div>';
 }
+// types de lien entre deux événements (segs d'un événement : lien vers le suivant), plein par défaut
+var CHRONO_LIENS = [['solid', 'Plein'], ['dashed', 'Tirets'], ['dotted', 'Pointillés'], ['gap', 'Plein coupé'], ['dgap', 'Tirets coupés'], ['none', 'Aucune']];
+function chronoLien(v) { return CHRONO_LIENS.some(function (x) { return x[0] === v; }) ? v : 'solid'; }
 // chronologie verticale (liens entre événements) ou horizontale (frise inclinée, fiches ou bulles en lecture)
 function chronologieRendu(b, x) {
   var e = x.edit, f = x.f;
   var its = b.items || [];
-  var SEGS = [['solid', 'Plein'], ['dashed', 'Tirets'], ['dotted', 'Pointillés'], ['gap', 'Plein coupé'], ['dgap', 'Tirets coupés'], ['none', 'Aucune']];
-  var segOf = function (k) { var it = its[k] || {}; var st = it.segs || 'solid'; return { st: st, base: st === 'gap' ? 'solid' : st === 'dgap' ? 'dashed' : st, cut: st === 'gap' || st === 'dgap', label: it.segl || '' }; };
+  var SEGS = CHRONO_LIENS;
+  // lien relu dans sa liste au point d'insertion (classe s-…) : ce qui arrive par la synchronisation ne passe pas par normalize
+  var segOf = function (k) { var it = its[k] || {}; var st = chronoLien(it.segs); return { st: st, base: st === 'gap' ? 'solid' : st === 'dgap' ? 'dashed' : st, cut: st === 'gap' || st === 'dgap', label: it.segl || '' }; };
   var segRow = function (k) {
     // ligne entre l'événement k et le suivant (verticale)
     var sg = segOf(k);
@@ -244,10 +251,29 @@ function chronologieSaisieChamp(el, bl) {
   clearTimeout(tlTimers[bl.id]); tlTimers[bl.id] = setTimeout(function () { var hb = $('.blk[data-id="' + bl.id + '"] .tl-h', app); if (hb) { var tmp = document.createElement('div'); tmp.innerHTML = rendreFormules(renderBlock(bl, doc, { page: doc.cur, view: 'read' }, null), false); var nh = tmp.querySelector('.tl-h'); if (nh) { hb.replaceWith(nh); Reader.tlFit($('.blk[data-id="' + bl.id + '"]', app)); } } }, 250);
 }
 
-T.map = { label: 'Carte', ic: '◎', desc: 'Points, zones, cercles, itinéraires · hors ligne ou plan / satellite', kw: 'carte map geo port ville zone cercle itineraire route trajet distance localisation monde', make: function () { return { height: 420, bg: 'vector', view: { lat: 30, lon: 10, z: 1.6 }, markers: [], zones: [], routes: [], list: true, cities: true, lock: false, hideBg: false }; }, sans: ['office', 'normaliser', 'libelle'],
-  rendu: carteRendu, reglages: carteReglages, elements: carteElements,
+// listes fermées d'une carte et d'une chronologie, à la normalisation (un document d'une version plus récente garde ses valeurs) :
+// couleur hors de MK_COLORS ramenée à Accent sur chaque élément objet d'une liste
+function couleursAdmises(liste) {
+  (Array.isArray(liste) ? liste : []).forEach(function (o) {
+    if (o && typeof o === 'object' && !MK_COLORS.some(function (c) { return c[0] === o.color; })) o.color = 'accent';
+  });
+}
+function carteNormaliser(nb, b, newer) {
+  if (newer) return;
+  if (['vector', 'plan', 'sat'].indexOf(nb.bg) < 0) nb.bg = 'vector';
+  couleursAdmises(nb.markers); couleursAdmises(nb.zones); couleursAdmises(nb.routes);
+}
+function chronologieNormaliser(nb, b, newer) {
+  if (newer) return;
+  if (nb.orient !== 'h') nb.orient = 'v';
+  if (nb.segPos != null && nb.segPos !== 'above' && nb.segPos !== 'below') delete nb.segPos;
+  couleursAdmises(nb.items);
+  (Array.isArray(nb.items) ? nb.items : []).forEach(function (it) { if (it && typeof it === 'object' && it.segs != null && chronoLien(it.segs) !== it.segs) delete it.segs; });
+}
+T.map = { label: 'Carte', ic: '◎', desc: 'Points, zones, cercles, itinéraires · hors ligne ou plan / satellite', kw: 'carte map geo port ville zone cercle itineraire route trajet distance localisation monde', make: function () { return { height: 420, bg: 'vector', view: { lat: 30, lon: 10, z: 1.6 }, markers: [], zones: [], routes: [], list: true, cities: true, lock: false, hideBg: false }; }, sans: ['office', 'libelle'],
+  rendu: carteRendu, normaliser: carteNormaliser, reglages: carteReglages, elements: carteElements,
   saisie: { input: carteSaisieFrappe, change: carteSaisieChangement, keydown: carteSaisieTouche, focusout: carteSaisieSortie } };
 T.timeline = { label: 'Chronologie', ic: '⟿', desc: 'Événements datés, verticale ou horizontale', kw: 'timeline chronologie frise evenements dates historique deroule',
-    make: function () { return { orient: 'v', items: [{ date: '', title: '', text: '', color: 'accent' }, { date: '', title: '', text: '', color: 'accent' }, { date: '', title: '', text: '', color: 'accent' }] }; }, sans: ['office', 'normaliser', 'libelle'],
-  rendu: chronologieRendu, reglages: chronologieReglages, elements: chronologieElements,
+    make: function () { return { orient: 'v', items: [{ date: '', title: '', text: '', color: 'accent' }, { date: '', title: '', text: '', color: 'accent' }, { date: '', title: '', text: '', color: 'accent' }] }; }, sans: ['office', 'libelle'],
+  rendu: chronologieRendu, normaliser: chronologieNormaliser, reglages: chronologieReglages, elements: chronologieElements,
   saisie: { change: chronologieSaisieChangement, champ: chronologieSaisieChamp } };

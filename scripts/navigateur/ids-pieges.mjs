@@ -2,7 +2,8 @@
 // (page, blocs, enfant de groupe, colonne et cartes du kanban, cartes et filtres de requête) et les références (dépendance,
 // tableau source d'une carte, portée d'une requête) porteurs d'une charge : en lecture puis en édition, aucune charge
 // n'est exécutée, aucun attribut on* n'apparaît dans le DOM, et chaque identifiant du document suit le motif sûr.
-// Origine : rapport de pentest du 2026-12-05 (sonde zz-pentest-fuzz.mjs, variante html), ticket 01.
+// Ticket 02 : les champs à liste fermée (style du code et de l'encadré, lien et couleur d'une chronologie) portent aussi une charge.
+// Origine : rapport de pentest du 2026-12-05 (sonde zz-pentest-fuzz.mjs, variante html), tickets 01 et 02.
 import { jusqua } from './outils/attente.mjs';
 
 let n = 0;
@@ -18,7 +19,7 @@ const BLOCS = [
   { id: P(), type: 'texte', lignes: [{ html: 'Texte' }] },
   { id: P(), type: 'list', items: [{ html: 'un' }] },
   { id: P(), type: 'summary', title: 'Sommaire' },
-  { id: P(), type: 'note', variant: 'warn', html: 'Encadré' },
+  { id: P(), type: 'note', variant: P(), html: 'Encadré' },
   { id: P(), type: 'facts', items: [{ k: 'Clé', v: 'valeur' }] },
   { id: P(), type: 'cards', cards: [{ title: 'Carte', text: 'texte', checks: [{ html: 'c', done: false }] }] },
   { id: P(), type: 'details', title: 'Dépliable', html: 'dedans', open: true },
@@ -27,9 +28,9 @@ const BLOCS = [
   { id: TABLE, type: 'table', rows: [['Pays', 'Valeur'], ['FR', '1']] },
   { id: P(), type: 'map', markers: [{ lat: 1, lon: 2, label: 'Port', color: 'accent' }], choro: { src: { b: TABLE, k: 0, v: 1 } } },
   { id: P(), type: 'map', choro: { src: { b: P(), k: 0, v: 1 } } },
-  { id: P(), type: 'timeline', items: [{ date: '2024', title: 'Jalon', text: '', color: 'accent' }] },
+  { id: P(), type: 'timeline', items: [{ date: '2024', title: 'Jalon', text: '', color: P(), segs: P() }, { date: '2025', title: 'Suite', text: '', color: 'accent' }] },
   { id: P(), type: 'image', src: '', caption: 'Légende', alt: '' },
-  { id: P(), type: 'code', variant: 'dark', name: 'f', code: 'x' },
+  { id: P(), type: 'code', variant: P(), name: 'f', code: 'x' },
   { id: P(), type: 'formule', tex: 'x^2' },
   { id: P(), type: 'divider' },
   { id: P(), type: 'kanban', cols: [{ id: P(), title: 'À faire', cards: [{ id: P(), title: 'Un', dep: [CARTE] }, { id: CARTE, title: 'Deux' }] }, { id: P(), title: 'Fait', cards: [] }] },

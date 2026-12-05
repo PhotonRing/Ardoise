@@ -34,7 +34,16 @@ T.image = { label: 'Image', ic: '▣', desc: 'Intégrée au fichier', kw: 'image
     }
   }
 };
-T.code = { label: 'Bloc de code', ic: '{}', desc: 'Sombre, boîte avec fichier, ou commande', kw: 'code script commande terminal', make: function () { return { variant: 'dark', name: '', code: '', tall: false }; }, sans: ['normaliser', 'libelle'],
+// styles du bloc code : Sombre (défaut), Boîte + fichier, Commande
+var CODE_VARIANTES = ['dark', 'box', 'cmd'];
+function codeVariante(v) { return CODE_VARIANTES.indexOf(v) >= 0 ? v : 'dark'; }
+T.code = { label: 'Bloc de code', ic: '{}', desc: 'Sombre, boîte avec fichier, ou commande', kw: 'code script commande terminal', make: function () { return { variant: 'dark', name: '', code: '', tall: false }; }, sans: ['libelle'],
+  // style dans sa liste ; langage inconnu oublié (Auto) ; un document d'une version plus récente garde ses valeurs
+  normaliser: function (nb, b, newer) {
+    if (newer) return;
+    nb.variant = codeVariante(nb.variant);
+    if (nb.lang != null && !Object.prototype.hasOwnProperty.call(HL.names, nb.lang)) delete nb.lang;
+  },
   rendu: function (b, x) {
     var e = x.edit, f = x.f, ta = x.ta;
     var clang = HL.resolve(b.lang, b.code, b.name);
