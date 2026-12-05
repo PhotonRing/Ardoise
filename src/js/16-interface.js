@@ -498,6 +498,7 @@ function inlineAction(kind) {
   if (kind === 'code') tag = 'code';
   else if (kind === 'link' || kind === 'pagelink') tag = 'a';
   else cls = 'pill';
+  if (!cls && ancestor(estInsecable)) return;   // Code ou Lien dans le nom d'une pastille : rien
   var existing = ancestor(function (n) {
     if (tag === 'code') return n.tagName === 'CODE';
     if (tag === 'a') return n.tagName === 'A';
@@ -665,9 +666,9 @@ document.addEventListener('selectionchange', function () {
 function wrapInline(tag, cls, href, fld) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
   var r = s.getRangeAt(0), r0 = r.cloneRange(); repousserHorsInsecables(r, fld);
-  // bord repoussé hors d'une pastille : Pastille ne fait rien, Code et Lien laissent la pastille du bord dehors
+  // Pastille sur un élément insécable : rien, sans étape ; bord repoussé hors d'une pastille : Code et Lien la laissent dehors
+  if (cls === 'pill' && r.cloneContents().querySelector(ELEMENTS_INSECABLES)) return;
   var debut = r.compareBoundaryPoints(Range.START_TO_START, r0) !== 0, fin = r.compareBoundaryPoints(Range.END_TO_END, r0) !== 0;
-  if ((debut || fin) && cls === 'pill') return;
   if (debut) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
   if (fin) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
   if (r.collapsed || !sansZ(r.toString())) return;

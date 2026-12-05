@@ -1,6 +1,7 @@
 // Sujet : une pastille ou une formule (élément insécable) n'est jamais coupée par la barre de mise en forme. Bord de sélection
 // dans une pastille : la plage s'étend à la pastille entière ; Pastille n'y fait rien, Code et Lien la laissent dehors,
-// couleur et surlignage l'enveloppent. Code et Lien sur un élément entier : posés sur le texte autour. Origine : spec elements-insecables, tickets 02 et 03.
+// couleur et surlignage l'enveloppent. Code et Lien sur un élément entier : posés sur le texte autour ; Pastille : rien.
+// Origine : spec elements-insecables, tickets 02 à 04.
 import { jusqua } from './outils/attente.mjs';
 
 // bloc à placer seul (avec un paragraphe voisin), champ à trouver, valeur enregistrée à relire ; ligne : seconde ligne d'un bloc texte
@@ -48,7 +49,7 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
   // gestes : un bouton de la barre, une case de palette (couleur, surlignage) ou la fenêtre de lien remplie
   const GESTES = {
     pill: () => clic('.bmf [data-mf="pill"]'), code: () => clic('.bmf [data-mf="code"]'), bold: () => clic('.bmf [data-mf="bold"]'),
-    clear: () => clic('.bmf [data-mf="clear"]'),
+    clear: () => clic('.bmf [data-mf="clear"]'), lienSeul: () => clic('.bmf [data-mf="link"]'),
     link: async () => {
       if (!(await clic('.bmf [data-mf="link"]'))) return;
       if (!(await jusqua(evalue, `!!document.querySelector('.link-pop [data-url]')`))) { echec('fenêtre de lien absente'); return; }
@@ -92,7 +93,13 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
     [['p'], AFB, 'formule', null, 'code', AFB, 'Code sur la formule seule : rien'],
     [['p'], '<b>a ' + F('x^2') + '</b> b', 'a ', ' b', 'code', '<b><code>a </code>' + F('x^2') + '</b><code> b</code>', 'Code : le gras autour de la formule reste'],
     [['p'], 'a <code>c</code> ' + F('x^2') + ' b', 'a ', ' b', 'code', '<code>a c </code>' + F('x^2') + '<code> b</code>', 'Code : code intérieur défait autour d\'une formule'],
+    [TOUS, AFB, 'a ', ' b', 'pill', AFB, 'Pastille sur une formule entière : rien'],
+    [['p'], APB, 'a ', ' b', 'pill', APB, 'Pastille sur une pastille entière : rien'],
+    [['p'], FIN, 1, 3, 'code', FIN, 'Code dans le nom d\'une pastille : rien'],
+    [['p'], FIN, 1, 3, 'lienSeul', FIN, 'Lien dans le nom d\'une pastille : rien'],
     // témoins : rien ne change
+    [['p'], FIN, 1, 3, 'pill', 'Un mot fin', 'témoin : Pastille dans une pastille (sélection) la retire'],
+    [['p'], FIN, 2, 2, 'pill', 'Un mot fin', 'témoin : Pastille dans une pastille (curseur) la retire'],
     [['p'], '<code>Un mot</code> fin', 1, 3, 'code', 'Un mot fin', 'témoin : Code dans un code le retire'],
     [['p'], FIN, 3, 10, 'bold', PILL('Un mot') + '<b> fin</b>', 'témoin : gras à cheval sur une pastille'],
     [['p'], '<b>mot' + F('x^2') + '</b>', 'mot', null, 'clear', 'mot<b>' + F('x^2') + '</b>', 'témoin : Effacer avant une formule dans un gras'],
@@ -125,6 +132,30 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
   await GESTES.code();
   if (await jusqua(evalue, 'window.__n > 0', 700)) echec('Code sur la formule seule : une étape d\'historique posée');
   mesure();
+
+  // Lien dans le nom d'une pastille : la fenêtre de lien ne s'ouvre pas
+  await evalue(PREPARER('p', FIN, 1, 3));
+  await clic('.bmf [data-mf="link"]');
+  if (await jusqua(evalue, `!!document.querySelector('.link-pop')`, 400)) { echec('Lien dans le nom d\'une pastille : fenêtre de lien ouverte'); await touche('Escape', 'Escape', 27, 0); }
+  mesure();
+  // Pastille refusée : pas d'étape ; Ctrl+Z annule la frappe d'avant
+  await evalue(PREPARER('p', AFB, 'a ', ' b')); await compterEtapes();
+  await GESTES.pill();
+  if (await jusqua(evalue, 'window.__n > 0', 700)) echec('Pastille sur une formule : une étape d\'historique posée');
+  await evalue(PREPARER('p', AFB, ' b', null)); await compterEtapes();
+  await cdp('Input.insertText', { text: 'x' });
+  const afbx = 'a ' + F('x^2') + 'x';
+  if ((await resultat('p', afbx, AFB)) === afbx) {
+    await etapePosee('frappe avant Pastille');
+    await evalue(`(() => { const el = document.querySelector('.fld[data-b="ba"]'), r = document.createRange(); r.setStart(el.querySelector('span.formule').previousSibling, 0); r.setEndAfter(el.querySelector('span.formule'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`);
+    await GESTES.pill();
+    const h = await resultat('p', afbx, afbx); mesure();
+    if (h !== afbx) echec(`Pastille sur « a <formule> » : ${h}`);
+    await touche('z', 'KeyZ', 90, 2);
+    const hz = await resultat('p', AFB, afbx); mesure();
+    if (hz !== AFB) echec(`Ctrl+Z après Pastille refusée : ${hz}, attendu ${AFB} (la frappe annulée)`);
+  } else echec('Pastille refusée : frappe non enregistrée');
 
   // Ctrl+Z après chaque correctif : le HTML d'avant, en une étape (la frappe « x » qui précède reste)
   const avecX = FIN + 'x';
