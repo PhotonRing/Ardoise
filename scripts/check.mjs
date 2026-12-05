@@ -165,6 +165,38 @@ const ANCIENS = [
   if (fautes.length) throw new Error(`saisie par bloc : la saisie propre à un type revient dans 12-saisie.js (l'inscrire avec son type)\n${fautes.join('\n')}`);
   console.log('saisie par bloc : OK (12-saisie.js ne teste que table, list, check et cards, deux exceptions nommées)');
 }
+// Éléments insécables : les fichiers d'édition ne réécrivent pas la liste des éléments insécables ni celle des zones sans
+// saisie automatique, ils lisent 11-elements-insecables.js (lot elements-insecables, ticket 05). span.pill seul est admis.
+{
+  const EDITION = ['11-focus-curseur.js', '12-saisie.js', '12-bloc-texte.js', '15-formules.js', '16-interface.js', '16-pastille-clavier.js'];
+  const REMEDE = 'lire 11-elements-insecables.js (ELEMENTS_INSECABLES, ZONES_SANS_SAISIE_AUTO, estInsecable)';
+  const fautesInsecables = (f, src) => {
+    const fautes = [];
+    let avant = '';
+    src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).split('\n').forEach((brute, i) => {
+      const ligne = brute.replace(/(^|\s)\/\/\s.*$/, '');
+      for (const [, , s] of ligne.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)) {
+        if (!/\bspan\.pill\b/.test(s)) continue;
+        if (/\bspan\.formule\b/.test(s) || /(^|[\s,(>+~])code(?![\w-])/.test(s)) fautes.push(`${f}:${i + 1} : liste en dur dans une chaîne : ${brute.trim()}`);
+      }
+      const pill = /classList\.contains\(\s*['"]pill['"]\s*\)/, formule = /classList\.contains\(\s*['"]formule['"]\s*\)/;
+      const suite = /(\|\||&&)\s*$/.test(avant) ? avant + ligne : ligne;   // condition coupée après || ou &&
+      if (pill.test(suite) && formule.test(suite) && (pill.test(ligne) || formule.test(ligne)))
+        fautes.push(`${f}:${i + 1} : test en dur de la pastille et de la formule : ${brute.trim()}`);
+      avant = ligne;
+    });
+    return fautes;
+  };
+  const exprès = ["var A = 'span.pill, span.formule';", "if (n.closest('code, span.pill')) x();", "var B = ['span.pill'].concat(['code', 'a']).join(', ');",
+    "var C = 'span.pill', D = 'span.formule', E = n.closest('a, span.pill');", "// $$('span.pill, span.formule', el)",
+    "if (n.classList.contains('pill') ||", "    n.classList.contains('formule')) y();", "if (n.classList.contains('pill')) z();",
+    "/* 'span.pill, code' */ var F = 'span.pill > code';", 'var G = "span.formule, span.pill, a";'];
+  const attendues = fautesInsecables('x.js', exprès.join('\n')).map((f) => f.split(' ')[0]);
+  if (attendues.join() !== 'x.js:1,x.js:2,x.js:7,x.js:9,x.js:10') throw new Error(`éléments insécables : le garde-fou ne refuse plus les lignes fautives écrites exprès (${attendues.join(', ')})`);
+  const fautes = EDITION.flatMap((f) => fautesInsecables(f, js(f)));
+  if (fautes.length) throw new Error(`éléments insécables : liste en dur revenue dans un fichier d'édition (${REMEDE})\n${fautes.join('\n')}`);
+  console.log(`éléments insécables : OK (${EDITION.length} fichiers d'édition sans liste en dur de la pastille, de la formule et du code)`);
+}
 for (const f of readdirSync(new URL('../src/js/', import.meta.url)).filter((x) => x.endsWith('.js') && x !== '05-session.js')) {
   sansTextes(js(f)).split('\n').forEach((ligne, i) => {
     for (const [re, quoi] of ANCIENS) if (re.test(ligne)) throw new Error(`session : ${quoi} dans ${f}:${i + 1} : ${ligne.trim()}`);
