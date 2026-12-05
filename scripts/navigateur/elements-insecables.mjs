@@ -1,6 +1,6 @@
 // Sujet : une pastille ou une formule (élément insécable) n'est jamais coupée par la barre de mise en forme. Bord de sélection
 // dans une pastille : la plage s'étend à la pastille entière ; Pastille n'y fait rien, Code et Lien la laissent dehors,
-// couleur et surlignage l'enveloppent. Origine : spec elements-insecables, ticket 02.
+// couleur et surlignage l'enveloppent. Code et Lien sur un élément entier : posés sur le texte autour. Origine : spec elements-insecables, tickets 02 et 03.
 import { jusqua } from './outils/attente.mjs';
 
 // bloc à placer seul (avec un paragraphe voisin), champ à trouver, valeur enregistrée à relire ; ligne : seconde ligne d'un bloc texte
@@ -13,7 +13,8 @@ const BLOCS = {
 const CHAMP = { p: `.fld[data-b="ba"]`, ligne: `.fld[data-b="ba"]`, table: `.blk[data-id="ba"] [data-k="rows.1.0"]` };
 const LIRE = { p: 'b.lignes.map((l) => l.html).join("<br>")', ligne: 'b.lignes.slice(1).map((l) => l.html).join("<br>")', table: 'b.rows[1][0]' };
 const DECALAGE = { p: 0, ligne: AVANT_LIGNE.length, table: 0 };
-// bloc remis à html, puis sélection de son texte de l'index a à b (texte sans balises) ; a seul, chaîne : le nœud texte qui la porte, tout entier
+// bloc remis à html, puis sélection de son texte de l'index a à b (texte sans balises) ; a chaîne : du début du nœud texte a
+// à la fin du nœud texte b (b nul : a tout entier) ; a 'avant' : juste avant la formule ; a 'formule' : la formule seule
 const PREPARER = (genre, html, a, b) => `(async () => {
   const d = JSON.parse(JSON.stringify(window.ardoise.doc)); d.pages[0].blocks = [${JSON.stringify(BLOCS[genre](html))}, { id: 'bb', type: 'p', html: 'Autre' }];
   const champ = () => document.querySelector(${JSON.stringify(CHAMP[genre])}), ancien = champ();
@@ -22,13 +23,17 @@ const PREPARER = (genre, html, a, b) => `(async () => {
   const el = champ(); el.focus({ preventScroll: true });
   const pos = (n) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (n <= t.nodeValue.length) return [t, n]; n -= t.nodeValue.length; } return [el, el.childNodes.length]; };
   const r = document.createRange();
-  if (typeof ${JSON.stringify(a)} === 'string') { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && t.nodeValue !== ${JSON.stringify(a)}); r.selectNodeContents(t); }
+  const noeud = (v) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && t.nodeValue !== v); return t; };
+  const a = ${JSON.stringify(a)}, b = ${JSON.stringify(b)};
+  if (a === 'formule') r.selectNode(el.querySelector('span.formule'));
+  else if (typeof a === 'string') { if (a === 'avant') r.setStartBefore(el.querySelector('span.formule')); else r.setStart(noeud(a), 0); const z = noeud(b === null ? a : b); r.setEnd(z, z.nodeValue.length); }
   else { const [t1, o1] = pos(${a} + ${DECALAGE[genre]}), [t2, o2] = pos(${b} + ${DECALAGE[genre]}); r.setStart(t1, o1); r.setEnd(t2, o2); }
   const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`;
 const VALEUR = (genre) => `(() => { const b = window.ardoise.doc.pages[0].blocks.find((x) => x.id === 'ba'); return (${LIRE[genre]}).replace(/\\u200b/g, ''); })()`;
 
 const PILL = (t) => `<span class="pill">${t}</span>`, F = (s) => `<span class="formule">${s}</span>`;
 const LIEN = (t) => `<a href="https://exemple.fr" target="_blank" rel="noopener">${t}</a>`;
+const AFB = 'a ' + F('x^2') + ' b', APB = 'a ' + PILL('Un mot') + ' b';
 const FIN = PILL('Un mot') + ' fin', DEBUT = 'début ' + PILL('Un mot'), DEUX = PILL('Un mot') + ' milieu ' + PILL('Deux mots');
 
 export const nom = 'éléments insécables : bord dans une pastille';
@@ -79,7 +84,16 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
     [['p'], FIN, 3, 10, 'vert', '<span class="c-vert">' + FIN + '</span>', 'couleur à cheval sur une pastille'],
     [['p'], FIN, 3, 10, 'jaune', '<span class="s-jaune">' + FIN + '</span>', 'surlignage à cheval sur une pastille'],
     [['p'], DEUX, 3, 18, 'vert', '<span class="c-vert">' + DEUX + '</span>', 'couleur d\'une pastille à l\'autre'],
+    [TOUS, AFB, 'a ', ' b', 'code', '<code>a </code>' + F('x^2') + '<code> b</code>', 'Code sur une formule entière'],
+    [['p'], AFB, 'a ', ' b', 'link', LIEN('a ') + F('x^2') + LIEN(' b'), 'Lien sur une formule entière'],
+    [['p'], APB, 'a ', ' b', 'code', '<code>a </code>' + PILL('Un mot') + '<code> b</code>', 'Code sur une pastille entière'],
+    [['p'], APB, 'a ', ' b', 'link', LIEN('a ') + PILL('Un mot') + LIEN(' b'), 'Lien sur une pastille entière'],
+    [['p'], F('x^2') + ' b', 'avant', ' b', 'code', F('x^2') + '<code> b</code>', 'Code : morceau vide avant la formule non enveloppé'],
+    [['p'], AFB, 'formule', null, 'code', AFB, 'Code sur la formule seule : rien'],
+    [['p'], '<b>a ' + F('x^2') + '</b> b', 'a ', ' b', 'code', '<b><code>a </code>' + F('x^2') + '</b><code> b</code>', 'Code : le gras autour de la formule reste'],
+    [['p'], 'a <code>c</code> ' + F('x^2') + ' b', 'a ', ' b', 'code', '<code>a c </code>' + F('x^2') + '<code> b</code>', 'Code : code intérieur défait autour d\'une formule'],
     // témoins : rien ne change
+    [['p'], '<code>Un mot</code> fin', 1, 3, 'code', 'Un mot fin', 'témoin : Code dans un code le retire'],
     [['p'], FIN, 3, 10, 'bold', PILL('Un mot') + '<b> fin</b>', 'témoin : gras à cheval sur une pastille'],
     [['p'], '<b>mot' + F('x^2') + '</b>', 'mot', null, 'clear', 'mot<b>' + F('x^2') + '</b>', 'témoin : Effacer avant une formule dans un gras'],
     [['p'], '<b>' + F('x^2') + 'mot</b>', 'mot', null, 'clear', '<b>' + F('x^2') + '</b>mot', 'témoin : Effacer après une formule dans un gras'],
@@ -93,6 +107,24 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
       if (h !== attendu) echec(`${quoi} (${genre}) : ${h}, attendu ${attendu}`);
     }
   }
+
+  // Code sur une formule entière : sélection du premier au dernier morceau ; Ctrl+Z rend le HTML d'avant
+  await evalue(PREPARER('p', AFB, 'a ', ' b')); await compterEtapes();
+  await GESTES.code();
+  const attenduAfb = '<code>a </code>' + F('x^2') + '<code> b</code>';
+  if ((await resultat('p', attenduAfb, AFB)) === attenduAfb) {
+    const sel = await evalue(`(() => { const r = getSelection().getRangeAt(0), a = r.startContainer.childNodes[r.startOffset], z = r.endContainer.childNodes[r.endOffset - 1];
+      return (a && a.outerHTML) + '…' + (z && z.outerHTML); })()`); mesure();
+    if (sel !== '<code>a </code>…<code> b</code>') echec(`sélection après Code sur une formule : ${sel}`);
+    await etapePosee('Code sur une formule'); await touche('z', 'KeyZ', 90, 2);
+    const hz = await resultat('p', AFB, attenduAfb); mesure();
+    if (hz !== AFB) echec(`Ctrl+Z après Code sur une formule : ${hz}`);
+  }
+  // Code sur la formule seule : pas d'étape d'historique
+  await evalue(PREPARER('p', AFB, 'formule', null)); await compterEtapes();
+  await GESTES.code();
+  if (await jusqua(evalue, 'window.__n > 0', 700)) echec('Code sur la formule seule : une étape d\'historique posée');
+  mesure();
 
   // Ctrl+Z après chaque correctif : le HTML d'avant, en une étape (la frappe « x » qui précède reste)
   const avecX = FIN + 'x';

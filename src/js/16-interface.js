@@ -671,6 +671,7 @@ function wrapInline(tag, cls, href, fld) {
   if (debut) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
   if (fin) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
   if (r.collapsed || !sansZ(r.toString())) return;
+  if (!cls && r.cloneContents().querySelector(ELEMENTS_INSECABLES)) return envelopperAutour(s, r, tag, href, fld);
   var el = document.createElement(tag); if (cls) el.className = cls; if (href) el.setAttribute('href', href);
   el.appendChild(r.extractContents());
   $$(tag === 'span' ? 'span.pill' : tag, el).forEach(unwrap);   // même famille seulement : une couleur ou un surlignage enveloppé reste
@@ -678,6 +679,32 @@ function wrapInline(tag, cls, href, fld) {
   s.removeAllRanges(); var nr2 = document.createRange(); nr2.selectNodeContents(el); s.addRange(nr2);
   fire(fld);
   return el;
+}
+// Code ou Lien sur une plage qui contient un élément insécable : posé sur chaque morceau de texte entre eux, l'élément
+// reste dehors ; aucun morceau avec du texte : rien. La sélection va du premier au dernier morceau
+function envelopperAutour(s, r, tag, href, fld) {
+  var faire = function () { var e = document.createElement(tag); if (href) e.setAttribute('href', href); return e; };
+  if (!envelopperMorceaux(r.cloneContents(), faire).length) return;
+  var f = r.extractContents(); $$(tag, f).forEach(unwrap);
+  var m = envelopperMorceaux(f, faire);
+  r.insertNode(f);
+  var nr = document.createRange(); nr.setStartBefore(m[0]); nr.setEndAfter(m[m.length - 1]); s.removeAllRanges(); s.addRange(nr);
+  fire(fld);
+}
+// enfants voisins sans élément insécable enveloppés ensemble par faire() s'ils ont du texte ; une forme qui contient un
+// élément insécable (gras autour d'une formule) est parcourue à son tour. Rend les enveloppes posées
+function envelopperMorceaux(parent, faire, morceaux) {
+  morceaux = morceaux || []; var suite = [];
+  var clore = function () {
+    if (sansZ(suite.map(function (x) { return x.textContent; }).join(''))) { var e = faire(); parent.insertBefore(e, suite[0]); suite.forEach(function (x) { e.appendChild(x); }); morceaux.push(e); }
+    suite = [];
+  };
+  Array.prototype.slice.call(parent.childNodes).forEach(function (c) {
+    if (c.nodeType !== 1 || !(estInsecable(c) || c.querySelector(ELEMENTS_INSECABLES))) { suite.push(c); return; }
+    clore(); if (!estInsecable(c)) envelopperMorceaux(c, faire, morceaux);
+  });
+  clore();
+  return morceaux;
 }
 function fire(fld) { fld.dispatchEvent(new Event('input', { bubbles: true })); }
 
