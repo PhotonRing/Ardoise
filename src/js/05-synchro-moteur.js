@@ -184,6 +184,23 @@ function synScript(a, b) {
   return out;
 }
 // --- modifications locales : comparaison de l'ancien et du nouveau JSON → opérations (déjà appliquées) ---
+// chemin JSON (clés d'objet et rangs parmi les éléments présents) → chemin d'opération du moteur ; null s'il n'existe pas
+function synCheminDe(st, chemin) {
+  var n = st.root, out = [];
+  for (var i = 0; i < chemin.length && n; i++) {
+    var k = chemin[i];
+    if (n.t === 'm') { var s = n.f[k]; if (!s || !s.v) return null; out.push([k, s.c[0], s.c[1]]); n = s.v; }
+    else if (n.t === 'l') { var vivants = n.e.filter(function (e) { return !e.d; }), e = vivants[k]; if (!e) return null; out.push(['#', e.id[0], e.id[1]]); n = e.v; }
+    else return null;
+  }
+  return n && n.t === 'm' ? out : null;
+}
+// écrit la clé cle de l'objet au chemin du moteur (dernière écriture gagne) : l'élément garde son identité, deux copies qui
+// posent la même valeur convergent sans doublon ; rend l'opération, déjà appliquée
+function synPoserCle(st, chemin, cle, v) {
+  var op = { o: 's', p: chemin, k: cle, c: synTick(st), v: synEnc(synBuild(st, v, cle), synId) };
+  synApply(st, [op]); return op;
+}
 function synDiff(st, oldJ, newJ) {
   var ops = [];
   function emit(op) { ops.push(op); synApply(st, [op]); }

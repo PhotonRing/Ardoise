@@ -43,6 +43,7 @@ function synIntegrer(s, batches, reload) {
   if (perdues) toast('Une copie restée en Ardoise 1.26 a écrit dans un bloc déjà converti en bloc texte ici : cette saisie n’a pas été reprise. Mettez cette copie à jour et vérifiez le bloc.', 10000);
   if (!changed) return false;
   synParagraphes(s);
+  synAssainir(s);
   var before = s.base, after = synJSON(s.st.root);
   if (s.adopt) { s.adopt = false; toast('Document mis à jour depuis les autres copies', 4000); }
   if (synEq(before, after)) return false;
@@ -60,6 +61,23 @@ function synParagraphes(s) {
   if (!vu) return;
   s.pending = s.pending.concat(synDiff(s.st, brut, conv));
   clearTimeout(s.sendT); s.sendT = setTimeout(function () { synFlush(false); }, 120);
+}
+// Ce qui arrive des autres copies ne passe pas par normalize (qui ajouterait les valeurs de make() et les renverrait) :
+// seuls les identifiants hors du motif sont remplacés (corrigerIds, 05-document.js), en écrivant la clé sur l'élément
+// existant, et la correction part vers les autres copies. Point d'extension des autres contrôles à la réception.
+function synAssainir(s) {
+  var ops = [];
+  corrigerIds(synJSON(s.st.root), function (o, cle, v, chemin) { var p = synCheminDe(s.st, chemin); if (p) ops.push(synPoserCle(s.st, p, cle, v)); });
+  if (!ops.length) return false;
+  s.pending = s.pending.concat(ops);
+  clearTimeout(s.sendT); s.sendT = setTimeout(function () { synFlush(false); }, 120);
+  return true;
+}
+// démarrage : l'état enregistré a pu garder des identifiants piégés que normalize a remplacés dans le document ; corrigés
+// d'abord sur place, sinon la comparaison qui suit les enverrait comme une suppression suivie d'une insertion
+function synReprise() {
+  if (synAssainir(syn)) syn.base = synJSON(syn.st.root);
+  synLocal();
 }
 // saisies d'une copie 1.26 dans le html d'un bloc converti ici en bloc texte : écartées par le moteur, comptées pour avertir.
 // Seuls les envois d'avant le format 8 comptent : une copie à jour qui tape dans un Sous-titre qu'une autre convertit perd sa
