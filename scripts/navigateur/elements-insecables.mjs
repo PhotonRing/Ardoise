@@ -1,0 +1,109 @@
+// Sujet : une pastille ou une formule (élément insécable) n'est jamais coupée par la barre de mise en forme. Bord de sélection
+// dans une pastille : la plage s'étend à la pastille entière ; Pastille n'y fait rien, Code et Lien la laissent dehors,
+// couleur et surlignage l'enveloppent. Origine : spec elements-insecables, ticket 02.
+import { jusqua } from './outils/attente.mjs';
+
+// bloc à placer seul (avec un paragraphe voisin), champ à trouver, valeur enregistrée à relire ; ligne : seconde ligne d'un bloc texte
+const AVANT_LIGNE = 'Première ligne';
+const BLOCS = {
+  p: (html) => ({ id: 'ba', type: 'p', html }),
+  ligne: (html) => ({ id: 'ba', type: 'p', html: AVANT_LIGNE + '<br>' + html }),
+  table: (html) => ({ id: 'ba', type: 'table', rows: [['Titre', 'Autre'], [html, 'x']] }),
+};
+const CHAMP = { p: `.fld[data-b="ba"]`, ligne: `.fld[data-b="ba"]`, table: `.blk[data-id="ba"] [data-k="rows.1.0"]` };
+const LIRE = { p: 'b.lignes.map((l) => l.html).join("<br>")', ligne: 'b.lignes.slice(1).map((l) => l.html).join("<br>")', table: 'b.rows[1][0]' };
+const DECALAGE = { p: 0, ligne: AVANT_LIGNE.length, table: 0 };
+// bloc remis à html, puis sélection de son texte de l'index a à b (texte sans balises) ; a seul, chaîne : le nœud texte qui la porte, tout entier
+const PREPARER = (genre, html, a, b) => `(async () => {
+  const d = JSON.parse(JSON.stringify(window.ardoise.doc)); d.pages[0].blocks = [${JSON.stringify(BLOCS[genre](html))}, { id: 'bb', type: 'p', html: 'Autre' }];
+  window.ardoise.load(d); await new Promise((r) => setTimeout(r, 80));
+  const el = document.querySelector(${JSON.stringify(CHAMP[genre])}); el.focus({ preventScroll: true });
+  const pos = (n) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (n <= t.nodeValue.length) return [t, n]; n -= t.nodeValue.length; } return [el, el.childNodes.length]; };
+  const r = document.createRange();
+  if (typeof ${JSON.stringify(a)} === 'string') { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode()) && t.nodeValue !== ${JSON.stringify(a)}); r.selectNodeContents(t); }
+  else { const [t1, o1] = pos(${a} + ${DECALAGE[genre]}), [t2, o2] = pos(${b} + ${DECALAGE[genre]}); r.setStart(t1, o1); r.setEnd(t2, o2); }
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`;
+const VALEUR = (genre) => `(() => { const b = window.ardoise.doc.pages[0].blocks.find((x) => x.id === 'ba'); return (${LIRE[genre]}).replace(/\\u200b/g, ''); })()`;
+
+const PILL = (t) => `<span class="pill">${t}</span>`, F = (s) => `<span class="formule">${s}</span>`;
+const LIEN = (t) => `<a href="https://exemple.fr" target="_blank" rel="noopener">${t}</a>`;
+const FIN = PILL('Un mot') + ' fin', DEBUT = 'début ' + PILL('Un mot'), DEUX = PILL('Un mot') + ' milieu ' + PILL('Deux mots');
+
+export const nom = 'éléments insécables : bord dans une pastille';
+export default async function ({ ecran, charger, evalue, cdp, attendre, mesure, echec }) {
+  const clic = async (sel) => {
+    const p = await evalue(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (!p) { echec(`${sel} absent de l'écran`); return false; }
+    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    return true;
+  };
+  const touche = async (key, code, vk, modifiers) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  // gestes : un bouton de la barre, une case de palette (couleur, surlignage) ou la fenêtre de lien remplie
+  const GESTES = {
+    pill: () => clic('.bmf [data-mf="pill"]'), code: () => clic('.bmf [data-mf="code"]'), bold: () => clic('.bmf [data-mf="bold"]'),
+    clear: () => clic('.bmf [data-mf="clear"]'),
+    link: async () => {
+      if (!(await clic('.bmf [data-mf="link"]'))) return;
+      if (!(await jusqua(evalue, `!!document.querySelector('.link-pop [data-url]')`))) { echec('fenêtre de lien absente'); return; }
+      await evalue(`document.querySelector('.link-pop [data-url]').value = 'https://exemple.fr', true`);
+      await clic('.link-pop [data-url-ok]');
+    },
+    vert: async () => { if (await clic('.bmf [data-mf="couleur"]')) { await jusqua(evalue, `!!document.querySelector('.bmf-pal [aria-label="Vert"]')`); await clic('.bmf-pal [aria-label="Vert"]'); } },
+    jaune: async () => { if (await clic('.bmf [data-mf="surlignage"]')) { await jusqua(evalue, `!!document.querySelector('.bmf-pal [aria-label="Jaune"]')`); await clic('.bmf-pal [aria-label="Jaune"]'); } },
+  };
+  // valeur enregistrée attendue : relue jusqu'à l'égalité ; un geste sans effet attend un changement qui ne vient pas
+  const resultat = async (genre, attendu, depart) => {
+    const v = await jusqua(evalue, `(() => { const h = ${VALEUR(genre)}; return h === ${JSON.stringify(attendu)} && h !== ${JSON.stringify(depart)} ? h : ''; })()`, attendu === depart ? 400 : 5000);
+    return v || evalue(VALEUR(genre));
+  };
+
+  await ecran(1000, false);
+  await charger();
+
+  // [genres, html de départ, début et fin de la sélection, geste, html enregistré attendu, quoi]
+  const TOUS = ['p', 'ligne', 'table'];
+  const cas = [
+    [TOUS, FIN, 3, 10, 'pill', FIN, 'Pastille à cheval sur une pastille (fin) : rien'],
+    [TOUS, FIN, 3, 10, 'code', PILL('Un mot') + '<code> fin</code>', 'Code à cheval sur une pastille (fin)'],
+    [['p'], DEBUT, 0, 9, 'pill', DEBUT, 'Pastille à cheval sur une pastille (début) : rien'],
+    [['p'], DEBUT, 0, 9, 'code', '<code>début </code>' + PILL('Un mot'), 'Code à cheval sur une pastille (début)'],
+    [['p'], DEUX, 3, 18, 'pill', DEUX, 'Pastille d\'une pastille à l\'autre : rien'],
+    [['p'], DEUX, 3, 18, 'code', PILL('Un mot') + '<code> milieu </code>' + PILL('Deux mots'), 'Code d\'une pastille à l\'autre'],
+    [['p'], FIN, 3, 10, 'link', PILL('Un mot') + LIEN(' fin'), 'Lien à cheval sur une pastille'],
+    [['p'], FIN, 3, 10, 'vert', '<span class="c-vert">' + FIN + '</span>', 'couleur à cheval sur une pastille'],
+    [['p'], FIN, 3, 10, 'jaune', '<span class="s-jaune">' + FIN + '</span>', 'surlignage à cheval sur une pastille'],
+    [['p'], DEUX, 3, 18, 'vert', '<span class="c-vert">' + DEUX + '</span>', 'couleur d\'une pastille à l\'autre'],
+    // témoins : rien ne change
+    [['p'], FIN, 3, 10, 'bold', PILL('Un mot') + '<b> fin</b>', 'témoin : gras à cheval sur une pastille'],
+    [['p'], '<b>mot' + F('x^2') + '</b>', 'mot', null, 'clear', 'mot<b>' + F('x^2') + '</b>', 'témoin : Effacer avant une formule dans un gras'],
+    [['p'], '<b>' + F('x^2') + 'mot</b>', 'mot', null, 'clear', '<b>' + F('x^2') + '</b>mot', 'témoin : Effacer après une formule dans un gras'],
+    [['p'], 'Un mot fin', 3, 6, 'code', 'Un <code>mot</code> fin', 'témoin : Code sur un texte sans élément insécable'],
+  ];
+  for (const [genres, depart, a, b, geste, attendu, quoi] of cas) {
+    for (const genre of genres) {
+      await evalue(PREPARER(genre, depart, a, b));
+      await GESTES[geste]();
+      const h = await resultat(genre, attendu, depart); mesure();
+      if (h !== attendu) echec(`${quoi} (${genre}) : ${h}, attendu ${attendu}`);
+    }
+  }
+
+  // Ctrl+Z après chaque correctif : le HTML d'avant, en une étape (la frappe « x » qui précède reste)
+  const avecX = FIN + 'x';
+  for (const [geste, apres] of [['code', PILL('Un mot') + '<code> finx</code>'], ['link', PILL('Un mot') + LIEN(' finx')], ['vert', '<span class="c-vert">' + avecX + '</span>'], ['jaune', '<span class="s-jaune">' + avecX + '</span>']]) {
+    await evalue(PREPARER('p', FIN, 10, 10));
+    await cdp('Input.insertText', { text: 'x' });
+    if ((await resultat('p', avecX, FIN)) !== avecX) { echec(`Ctrl+Z (${geste}) : frappe non enregistrée`); continue; }
+    await attendre(700);   // au-delà du regroupement de la frappe (SESSION_DELAI, 500 ms) : la frappe et le geste font deux étapes
+    await evalue(`(() => { const el = document.querySelector('.fld[data-b="ba"]'), t = el.querySelector('span.pill').firstChild, r = document.createRange();
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let z, n; while ((n = w.nextNode())) if (n.nodeValue.replace(/\u200b/g, '')) z = n;
+      r.setStart(t, 3); r.setEnd(z, z.nodeValue.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`);
+    await GESTES[geste]();
+    const h = await resultat('p', apres, avecX); mesure();
+    if (h !== apres) { echec(`${geste} avant Ctrl+Z : ${h}, attendu ${apres}`); continue; }
+    await attendre(700);
+    await touche('z', 'KeyZ', 90, 2);
+    const hz = await resultat('p', avecX, apres); mesure();
+    if (hz !== avecX) echec(`Ctrl+Z après ${geste} à cheval sur une pastille : ${hz}, attendu ${avecX}`);
+  }
+}

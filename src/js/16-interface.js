@@ -372,6 +372,7 @@ function couperAutour(haut, r) {
 function appliquerTeinte(famille, cls) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
   var r = s.getRangeAt(0), fld = fieldOf(r.commonAncestorContainer); if (!fld || !fld.hasAttribute('data-rich')) return;
+  repousserHorsInsecables(r, fld);   // bord dans une pastille : la teinte prend la pastille entière
   // ancêtre de la famille qui englobe la sélection : coupé en trois (avant, sélection, après), les deux bouts gardent leur teinte
   var n = r.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
   for (; n && n !== fld; n = n.parentNode) if (deLaFamille(n, famille)) haut = n;
@@ -663,7 +664,13 @@ document.addEventListener('selectionchange', function () {
 });
 function wrapInline(tag, cls, href, fld) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
-  var r = s.getRangeAt(0);
+  var r = s.getRangeAt(0), r0 = r.cloneRange(); repousserHorsInsecables(r, fld);
+  // bord repoussé hors d'une pastille : Pastille ne fait rien, Code et Lien laissent la pastille du bord dehors
+  var debut = r.compareBoundaryPoints(Range.START_TO_START, r0) !== 0, fin = r.compareBoundaryPoints(Range.END_TO_END, r0) !== 0;
+  if ((debut || fin) && cls === 'pill') return;
+  if (debut) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
+  if (fin) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
+  if (r.collapsed || !sansZ(r.toString())) return;
   var el = document.createElement(tag); if (cls) el.className = cls; if (href) el.setAttribute('href', href);
   el.appendChild(r.extractContents());
   $$(tag === 'span' ? 'span.pill' : tag, el).forEach(unwrap);   // même famille seulement : une couleur ou un surlignage enveloppé reste
