@@ -6,7 +6,8 @@ import { figer, ecart } from './outils/geste-refuse.mjs';
 
 const CHAMP = '.fld[data-b="ba"]';
 // bloc texte remis à lignes ([html, réglages]), puis sélection du texte de l'index a à b (texte des lignes mis bout à bout,
-// sans balises) ; a 'tout' : du début de la première ligne à la fin de la dernière
+// sans balises) ; a 'tout' : du début de la première ligne à la fin de la dernière ; 'triple' : la première ligne entière
+// jusqu'au tout début de la suivante (triple-clic, Maj+Bas) ; 'bord' : de la toute fin de la première ligne à la fin de la seconde
 const PREPARER = (lignes, a, b) => `(async () => {
   const d = JSON.parse(JSON.stringify(window.ardoise.doc));
   d.pages[0].blocks = [{ id: 'ba', type: 'texte', lignes: ${JSON.stringify(lignes.map(([html, r]) => ({ html, ...r })))} }, { id: 'bb', type: 'texte', lignes: [{ html: 'Autre' }] }];
@@ -16,12 +17,15 @@ const PREPARER = (lignes, a, b) => `(async () => {
   const el = champ(); el.focus({ preventScroll: true });
   const pos = (n) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (n <= t.nodeValue.length) return [t, n]; n -= t.nodeValue.length; } return [el, el.childNodes.length]; };
   const r = document.createRange(), a = ${JSON.stringify(a)}, b = ${JSON.stringify(b)};
-  if (a === 'tout') { const ls = el.querySelectorAll('.lg'); r.setStart(ls[0], 0); r.setEnd(ls[ls.length - 1], ls[ls.length - 1].childNodes.length); }
+  const ls = el.querySelectorAll('.lg');
+  if (a === 'tout') { r.setStart(ls[0], 0); r.setEnd(ls[ls.length - 1], ls[ls.length - 1].childNodes.length); }
+  else if (a === 'triple') { r.setStart(ls[0], 0); r.setEnd(ls[1], 0); }
+  else if (a === 'bord') { r.setStart(ls[0], ls[0].childNodes.length); r.setEnd(ls[1], ls[1].childNodes.length); }
   else { const [t1, o1] = pos(a), [t2, o2] = pos(b); r.setStart(t1, o1); r.setEnd(t2, o2); }
   const s = getSelection(); s.removeAllRanges(); s.addRange(r); return true; })()`;
 // lignes enregistrées : html (sans espaces sans chasse) et réglages, une par élément
 const VALEUR = `(() => { const b = window.ardoise.doc.pages[0].blocks.find((x) => x.id === 'ba');
-  return JSON.stringify(b.lignes.map((l) => { const o = { ...l, html: l.html.replace(/\\u200b/g, '') }; return o; })); })()`;
+  return JSON.stringify(b.lignes.map((l) => ({ ...l, html: l.html.replace(/\\u200b/g, '') }))); })()`;
 const L = (...lignes) => JSON.stringify(lignes.map(([html, r]) => ({ html, ...r })));
 const LIEN = (t, h = 'https://exemple.fr') => `<a href="${h}" target="_blank" rel="noopener">${t}</a>`;
 const C = (t) => `<code>${t}</code>`;
@@ -64,6 +68,10 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
     [[[`un ${C('deux')}`], [C('trois')]], 3, 12, 'code', L(['un deux'], ['trois']), 'Code sur des parties toutes en code : retiré partout'],
     [[[`un ${C('deux')}`], ['trois']], 0, 12, 'code', L([C('un deux')], [C('trois')]), 'Code sur une sélection mêlée : posé partout'],
     [[[`un ${C('deux')}`], [`${C('trois')} six`]], 4, 10, 'code', L([`un ${C('d')}eux`], [`tro${C('is')} six`]), 'Code retiré de la partie sélectionnée seulement'],
+    // une ligne touchée seulement à son bord ne compte pas : la sélection tient sur une ligne (d2)
+    [DEUX, 'triple', null, 'pill', L(['<span class="pill">un deux</span>'], ['trois quatre']), 'Triple-clic puis Pastille : pastille sur la ligne'],
+    [DEUX, 'triple', null, 'code', L([C('un deux')], ['trois quatre']), 'Triple-clic puis Code : code sur la ligne'],
+    [DEUX, 'bord', null, 'pill', L(['un deux'], ['<span class="pill">trois quatre</span>']), 'Pastille depuis la toute fin de la ligne précédente'],
     [[['un'], [''], ['deux']], 'tout', null, 'code', L([C('un')], [''], [C('deux')]), 'Code : ligne vide au milieu sans code vide'],
     [DEUX, 3, 10, 'link', L([`un ${LIEN('deux')}`], [`${LIEN('tro')}is quatre`]), 'Lien sur deux lignes : deux liens à la même adresse'],
     [[[`un ${LIEN('deux', 'https://ancien.fr')}`], ['trois']], 0, 12, 'link', L([LIEN('un deux')], [LIEN('trois')]), 'Lien sur un ancien lien : nouvelle adresse'],

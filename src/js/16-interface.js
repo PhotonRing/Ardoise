@@ -459,23 +459,36 @@ function sansForme(n) {
 function effacerPlage(r, fld) {
   // un bord dans une pastille est repoussé hors d'elle (jamais coupée) ; une sélection dans une pastille reste dedans
   repousserHorsInsecables(r, fld);
-  // forme la plus haute qui englobe la sélection, sans franchir une pastille : coupée en trois
+  r = couperFormeEnglobante(r, fld, deForme);
+  return remplacerPlage(r, fld, function (f) { Array.prototype.slice.call(f.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); }); });
+}
+// forme la plus haute (test) qui englobe la plage r, sans franchir un élément insécable : coupée en trois (couperAutour)
+function couperFormeEnglobante(r, borne, test) {
   var n = r.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
-  for (; n && n !== fld && !estInsecable(n); n = n.parentNode) if (deForme(n)) haut = n;
-  if (haut) r = couperAutour(haut, r);
-  var f = r.extractContents();
-  Array.prototype.slice.call(f.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); });
+  for (; n && n !== borne && !estInsecable(n); n = n.parentNode) if (test(n)) haut = n;
+  return haut ? couperAutour(haut, r) : r;
+}
+// contenu de la plage r extrait, changé par changer(fragment), remis en place ; formes vidées aux bords retirées sous borne.
+// Rend le premier et le dernier nœud remis, ou null
+function remplacerPlage(r, borne, changer) {
+  var f = r.extractContents(); changer(f);
   var premier = f.firstChild, dernier = f.lastChild; if (!premier) return null;
   r.insertNode(f);
-  retirerFormesVides(fld);
+  retirerFormesVides(borne);
   return [premier, dernier];
 }
 // formes vidées aux bords d'une sélection (extractContents y laisse des éléments vides) retirées
 function retirerFormesVides(borne) {
   Array.prototype.slice.call(borne.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, ' + ELEMENTS_INSECABLES)) x.remove(); });
 }
-// lignes d'un bloc texte touchées par la plage r (une sélection qui finit au début d'une ligne la touche), ou []
-function lignesCroisees(fld, r) { return fld.hasAttribute('data-texte') ? lignesDe(fld).filter(function (lg) { return r.intersectsNode(lg); }) : []; }
+// sélection affichée du début du nœud a à la fin du nœud z
+function selectionnerDe(s, a, z) { var nr = document.createRange(); nr.setStartBefore(a); nr.setEndAfter(z); s.removeAllRanges(); s.addRange(nr); }
+// lignes d'un bloc texte dont la plage r prend une partie non vide, ou [] : une ligne touchée seulement à son bord (sélection
+// qui finit au tout début de la ligne suivante, triple-clic, Maj+Bas ; ou qui commence à la toute fin de la précédente) ne compte pas
+function lignesCroisees(fld, r) {
+  if (!fld.hasAttribute('data-texte')) return [];
+  return lignesDe(fld).filter(function (lg) { return r.intersectsNode(lg) && !plageDeLigne(lg, r).collapsed; });
+}
 // plage r bornée à la ligne lg : une sélection qui finit hors de la ligne (fin du champ) n'en coupe pas l'élément
 function plageDeLigne(lg, r) {
   var p = document.createRange(); p.selectNodeContents(lg);
@@ -487,14 +500,13 @@ function effacerForme(s, r, fld) {
   if (s.isCollapsed) return;
   session.valider();   // la frappe en attente est une étape, Effacer en est une autre
   // bloc texte : ligne par ligne, pour que les lignes, leurs niveaux et leurs réglages restent (12-bloc-texte.js)
-  var ls = lignesCroisees(fld, r);
-  var bornes = ls.length ? ls : [fld], a = null, z = null;
+  var ls = lignesCroisees(fld, r), texte = fld.hasAttribute('data-texte');
+  var bornes = texte ? ls : [fld], a = null, z = null;
   bornes.forEach(function (b) {
-    var x = effacerPlage(ls.length ? plageDeLigne(b, r) : r, b); if (x) { if (!a) a = x[0]; z = x[1]; }
+    var x = effacerPlage(texte ? plageDeLigne(b, r) : r, b); if (x) { if (!a) a = x[0]; z = x[1]; }
   });
   if (!a) return;
-  var nr = document.createRange(); nr.setStartBefore(a); nr.setEndAfter(z);
-  s.removeAllRanges(); s.addRange(nr); fire(fld);
+  selectionnerDe(s, a, z); fire(fld);
 }
 function inlineAction(kind) {
   var s = getSelection(); if (!s.rangeCount) return;
@@ -503,13 +515,13 @@ function inlineAction(kind) {
   if (kind === 'bold' || kind === 'italic' || kind === 'underline' || kind === 'strikeThrough') { document.execCommand(kind); fire(fld); return; }
   function ancestor(test) { var n = r.commonAncestorContainer; if (n.nodeType !== 1) n = n.parentNode; while (n && n !== fld) { if (test(n)) return n; n = n.parentNode; } return null; }
   if (kind === 'clear') { effacerForme(s, r, fld); return; }
-  var tag = 'span', cls = '';
-  if (kind === 'code') tag = 'code';
-  else if (kind === 'link' || kind === 'pagelink') tag = 'a';
-  else cls = 'pill';
+  var forme = { tag: 'span', cls: '', href: null };
+  if (kind === 'code') forme.tag = 'code';
+  else if (kind === 'link' || kind === 'pagelink') forme.tag = 'a';
+  else forme.cls = 'pill';
+  var tag = forme.tag, cls = forme.cls;
   if (!cls && ancestor(estInsecable)) return;   // Code ou Lien dans le nom d'une pastille : rien
-  var existing = ancestor(function (n) {
-    if (tag === 'code') return n.tagName === 'CODE';
+  var existing = tag === 'code' ? codeSurCode(r, fld) : ancestor(function (n) {
     if (tag === 'a') return n.tagName === 'A';
     return n.tagName === 'SPAN' && n.classList.contains('pill');
   });
@@ -523,8 +535,16 @@ function inlineAction(kind) {
   }
   if (s.isCollapsed) return;
   if (tag === 'a') { openLinkPop(kind === 'pagelink' ? 'page' : 'url', r.cloneRange(), fld, null); return; }
-  var nel = wrapInline(tag, cls, null, fld);
+  var nel = wrapInline(forme, fld);
   if (nel && cls === 'pill') paintPill(nel);
+}
+// Code sur du code le retire (seul endroit de la règle). Une ligne : le code qui englobe la plage r, retiré entier, ou null.
+// Plusieurs lignes d'un bloc texte (parties de formeSurLignes) : vrai si tout le texte de chaque partie est en code ; il est
+// alors retiré de la partie sélectionnée de chacune (d1)
+function codeSurCode(r, fld, parties) {
+  var codeAncetre = function (n, borne) { for (; n && n !== borne; n = n.parentNode) if (n.nodeType === 1 && n.tagName === 'CODE') return n; return null; };
+  if (parties) return parties.every(function (x) { return x.textes.every(function (y) { return !!codeAncetre(y.noeud, x.lg); }); });
+  return codeAncetre(r.commonAncestorContainer, fld);
 }
 /* Liens. Adresse : https://…, mailto:… ; page du document : #pg-<page> ; section : #pg-<page>/<bloc>
    (le lien suit la page ou la section si elle est déplacée ou renommée) */
@@ -619,7 +639,7 @@ function openLinkPop(kind, range, fld, a) {
       if (!fld.contains(a)) { toast('Le lien a changé entre-temps : sélectionnez-le à nouveau'); return; }
       a.setAttribute('href', href); restore(); fire(fld); return;
     }
-    restore(); wrapInline('a', '', href, fld);
+    restore(); wrapInline({ tag: 'a', cls: '', href: href }, fld);
   }
   function applyUrl() {
     var h = url.value.trim(); if (!h) return;
@@ -673,18 +693,21 @@ document.addEventListener('selectionchange', function () {
   if (a && a.tagName === 'SPAN') showPillTip(a); else hidePillTip();
 });
 // la plage de travail est une copie : la sélection affichée ne change qu'au succès
-function wrapInline(tag, cls, href, fld) {
+function wrapInline(forme, fld) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
-  var choisie = s.getRangeAt(0), r = choisie.cloneRange(), ls = lignesCroisees(fld, choisie);
-  if (ls.length > 1) { if (!cls) formeSurLignes(s, choisie, ls, tag, href, fld); return; }   // Pastille sur plusieurs lignes : rien, sans étape
-  if (cls) { if (contientInsecable(repousserHorsInsecables(r, fld))) return; }   // Pastille sur un élément insécable : rien, sans étape
+  var choisie = s.getRangeAt(0), ls = lignesCroisees(fld, choisie);
+  if (ls.length > 1) { if (!forme.cls) formeSurLignes(s, ls, forme, fld); return; }   // Pastille sur plusieurs lignes : rien, sans étape
+  if (fld.hasAttribute('data-texte') && !ls.length) return;   // bloc texte : aucune ligne n'a de partie sélectionnée
+  // une ligne d'un bloc texte : plage bornée à elle (une sélection qui finit au tout début de la suivante ne la déborde pas)
+  var r = ls.length ? plageDeLigne(ls[0], choisie) : choisie.cloneRange();
+  if (forme.cls) { if (contientInsecable(repousserHorsInsecables(r, fld))) return; }   // Pastille sur un élément insécable : rien, sans étape
   else {
     if (!rognerHorsInsecables(r, fld)) return;
-    if (contientInsecable(r)) return envelopperAutour(s, r, tag, href, fld);
+    if (contientInsecable(r)) return envelopperAutour(s, r, forme, fld);
   }
-  var el = nouvelleForme(tag, cls, href);
+  var el = nouvelleForme(forme);
   el.appendChild(r.extractContents());
-  defaireMemeForme(tag, el);
+  defaireMemeForme(forme.tag, el);
   r.insertNode(el);
   s.removeAllRanges(); var nr2 = document.createRange(); nr2.selectNodeContents(el); s.addRange(nr2);
   fire(fld);
@@ -698,66 +721,61 @@ function rognerHorsInsecables(r, borne) {
   if (finRepousse) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
   return !((debutRepousse || finRepousse) && (r.collapsed || !sansZ(r.toString())));
 }
-// textes de la plage p (sous la ligne lg) hors des éléments insécables, sans les espaces sans chasse : [{ n, t }]
+// textes de la plage p (sous la ligne lg) hors des éléments insécables, sans les espaces sans chasse : [{ noeud, texte }]
 function textesDe(p, lg) {
-  var w = document.createTreeWalker(lg, NodeFilter.SHOW_TEXT), n, res = [];
-  var dansInsecable = function (x) { for (; x && x !== lg; x = x.parentNode) if (estInsecable(x)) return true; return false; };
-  while ((n = w.nextNode())) {
-    if (!p.intersectsNode(n) || dansInsecable(n)) continue;
-    var t = n.nodeValue, fin = n === p.endContainer ? p.endOffset : t.length, deb = n === p.startContainer ? p.startOffset : 0;
-    t = sansZ(t.slice(deb, fin)); if (t) res.push({ n: n, t: t });
+  var w = document.createTreeWalker(lg, NodeFilter.SHOW_TEXT), noeud, res = [];
+  while ((noeud = w.nextNode())) {
+    if (!p.intersectsNode(noeud) || insecableAncetre(noeud, lg)) continue;
+    var v = noeud.nodeValue, fin = noeud === p.endContainer ? p.endOffset : v.length, deb = noeud === p.startContainer ? p.startOffset : 0;
+    var texte = sansZ(v.slice(deb, fin)); if (texte) res.push({ noeud: noeud, texte: texte });
   }
   return res;
 }
 // Code ou Lien sur plusieurs lignes d'un bloc texte (ticket 06) : chaque ligne bornée à elle-même reçoit sa forme sur sa partie
-// sélectionnée ; lignes, niveaux et réglages restent ; une partie sans texte n'en reçoit pas. Code sur des parties toutes en
-// code le retire de chacune. Aucune partie avec du texte : rien. Une étape ; sélection du premier au dernier morceau
-function formeSurLignes(s, choisie, ls, tag, href, fld) {
-  var parts = [];
+// sélectionnée ; lignes, niveaux et réglages restent ; une partie sans texte n'en reçoit pas. Code sur du code (codeSurCode) le
+// retire de chaque partie. Aucune partie avec du texte : rien. Une étape ; sélection du premier au dernier morceau
+function formeSurLignes(s, ls, forme, fld) {
+  var choisie = s.getRangeAt(0), parties = [];
   ls.forEach(function (lg) {
-    var p = plageDeLigne(lg, choisie), t;
-    if (rognerHorsInsecables(p, lg) && !p.collapsed && (t = textesDe(p, lg)).length) parts.push({ lg: lg, p: p, textes: t });
+    var plage = plageDeLigne(lg, choisie), textes;
+    if (rognerHorsInsecables(plage, lg) && !plage.collapsed && (textes = textesDe(plage, lg)).length) parties.push({ lg: lg, plage: plage, textes: textes });
   });
-  if (!parts.length) return;
-  var retirer = tag === 'code' && parts.every(function (x) { return x.textes.every(function (y) { var c = y.n.parentNode.closest('code'); return c && x.lg.contains(c); }); });
+  if (!parties.length) return;
+  var retirer = forme.tag === 'code' && codeSurCode(choisie, fld, parties);
   session.valider();   // la frappe en attente est une étape, le geste en est une autre
   var a = null, z = null;
-  parts.forEach(function (x) {
-    var m = retirer ? retirerCodePartie(x.p, x.lg) : envelopperPartie(x.p, x.lg, tag, href);
-    if (m) { if (!a) a = m[0]; z = m[1]; }
+  parties.forEach(function (x) {
+    var bords = null;
+    if (retirer) bords = retirerCodePartie(x.plage, x.lg);
+    else { var morceaux = envelopperPartie(x.plage, forme); retirerFormesVides(x.lg); if (morceaux.length) bords = [morceaux[0], morceaux[morceaux.length - 1]]; }
+    if (bords) { if (!a) a = bords[0]; z = bords[1]; }
   });
-  if (a) { var nr = document.createRange(); nr.setStartBefore(a); nr.setEndAfter(z); s.removeAllRanges(); s.addRange(nr); }
+  if (a) selectionnerDe(s, a, z);
   fire(fld); session.valider();
 }
-// forme posée sur chaque morceau de texte de la plage p entre les éléments insécables ; rend le premier et le dernier, ou null
-function envelopperPartie(p, lg, tag, href) {
-  var f = p.extractContents(); defaireMemeForme(tag, f);
-  var m = envelopperMorceaux(f, function () { return nouvelleForme(tag, '', href); });
-  p.insertNode(f); retirerFormesVides(lg);
-  return m.length ? [m[0], m[m.length - 1]] : null;
+// forme posée sur chaque morceau de texte de la plage p entre les éléments insécables (même forme intérieure défaite) ; rend
+// les morceaux posés
+function envelopperPartie(p, forme) {
+  var f = p.extractContents(); defaireMemeForme(forme.tag, f);
+  var morceaux = envelopperMorceaux(f, function () { return nouvelleForme(forme); });
+  p.insertNode(f);
+  return morceaux;
 }
 // code retiré de la plage p : un code qui l'englobe est coupé en trois ; rend le premier et le dernier nœud, ou null
 function retirerCodePartie(p, lg) {
-  var n = p.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
-  for (; n && n !== lg && !estInsecable(n); n = n.parentNode) if (n.tagName === 'CODE') haut = n;
-  if (haut) p = couperAutour(haut, p);
-  var f = p.extractContents(); defaireMemeForme('code', f);
-  var premier = f.firstChild, dernier = f.lastChild; if (!premier) return null;
-  p.insertNode(f); retirerFormesVides(lg);
-  return [premier, dernier];
+  p = couperFormeEnglobante(p, lg, function (n) { return n.tagName === 'CODE'; });
+  return remplacerPlage(p, lg, function (f) { defaireMemeForme('code', f); });
 }
-function nouvelleForme(tag, cls, href) { var e = document.createElement(tag); if (cls) e.className = cls; if (href) e.setAttribute('href', href); return e; }
+// forme : { tag, cls (classe de la pastille, '' sinon), href (lien, null sinon) }
+function nouvelleForme(forme) { var e = document.createElement(forme.tag); if (forme.cls) e.className = forme.cls; if (forme.href) e.setAttribute('href', forme.href); return e; }
 // même famille seulement : une couleur ou un surlignage enveloppé reste
 function defaireMemeForme(tag, racine) { $$(tag === 'span' ? 'span.pill' : tag, racine).forEach(unwrap); }
 // Code ou Lien sur une plage qui contient un élément insécable : posé sur chaque morceau de texte entre eux, l'élément
 // reste dehors ; aucun morceau avec du texte : rien. La sélection va du premier au dernier morceau
-function envelopperAutour(s, r, tag, href, fld) {
-  var faire = function () { return nouvelleForme(tag, '', href); };
-  if (!envelopperMorceaux(r.cloneContents(), faire).length) return;
-  var f = r.extractContents(); defaireMemeForme(tag, f);
-  var m = envelopperMorceaux(f, faire);
-  r.insertNode(f);
-  var nr = document.createRange(); nr.setStartBefore(m[0]); nr.setEndAfter(m[m.length - 1]); s.removeAllRanges(); s.addRange(nr);
+function envelopperAutour(s, r, forme, fld) {
+  if (!envelopperMorceaux(r.cloneContents(), function () { return nouvelleForme(forme); }).length) return;
+  var morceaux = envelopperPartie(r, forme);
+  selectionnerDe(s, morceaux[0], morceaux[morceaux.length - 1]);
   fire(fld);
 }
 // enfants voisins sans élément insécable enveloppés ensemble par faire() s'ils ont du texte ; une forme qui contient un
