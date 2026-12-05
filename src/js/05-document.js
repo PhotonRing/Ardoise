@@ -22,10 +22,8 @@ function porteeSure(sc) {
   var m = typeof sc === 'string' && sc.match(/^(?:pg:(.+)|sec:([^/]+)\/(.+))$/);
   return !m ? sc : m[1] ? 'pg:' + idSur(m[1]) : 'sec:' + idSur(m[2]) + '/' + idSur(m[3]);
 }
-/* Parcourt une valeur JSON et appelle poser(objet, clé, valeur sûre, chemin) pour chaque identifiant à remplacer : toute
-   clé id présente (blocs, enfants, pages, colonnes et cartes du kanban, cartes et filtres de requête, bloc d'une version
-   plus récente), et les références qui en dépendent : dépendances d'une carte (dep, remplacé en entier), tableau source
-   d'une carte (choro.src.b), portée d'une requête (scope). chemin : clés et rangs depuis la racine jusqu'à l'objet.
+/* poser(objet, clé, valeur sûre, chemin) pour chaque identifiant à remplacer : toute clé id, et les références qui en
+   dépendent (dep d'une carte, remplacé en entier ; choro.src.b ; scope). chemin : clés et rangs depuis la racine.
    Pur : sert à normalize et à la réception de la synchronisation. */
 function corrigerIds(racine, poser) {
   (function voir(x, chemin) {
