@@ -95,7 +95,8 @@ function renderBlock(b, d, ctx, num) {
   }
   function ta(cls) {
     var lg = HL.resolve(b.lang, b.code, b.name);
-    return '<div class="ta-wrap v-' + (cls || b.variant || 'dark') + '"><pre class="ta-hl" aria-hidden="true">' + HL.html(b.code, lg) + '\n</pre>' +
+    // style relu dans sa liste au point d'insertion : ce qui arrive par la synchronisation ne passe pas par normalize
+    return '<div class="ta-wrap v-' + (cls || codeVariante(b.variant)) + '"><pre class="ta-hl" aria-hidden="true">' + HL.html(b.code, lg) + '\n</pre>' +
       '<textarea class="code-ta ' + (cls || '') + '" data-b="' + b.id + '" data-k="code" spellcheck="false" wrap="off" rows="1" placeholder="Coller ou écrire du code…">' + esc(b.code) + '</textarea></div>';
   }
   // contexte x du rendu : ce que lit un rendu, sans globale ; la facette rendu du type est le seul aiguillage (type inconnu, d'une
@@ -589,7 +590,6 @@ function applyRoutePaste(b, text, i) {
 }
 var panelMin = false;   // panneau « Éléments de la carte » réduit (préférence de ce navigateur, lue au démarrage)
 var MapKit = null, maps = [], mapUi = { draw: null, kind: null, editOf: null, edit: null, add: null }, cheatBlock = null;
-var MK_COLORS = [['accent', 'Accent'], ['ok', 'Vert'], ['bad', 'Rouge'], ['warn', 'Orange'], ['info', 'Bleu']];
 // un seul mode de carte sur la page (want : null, { add }, { draw: genre }, { edit: { kind, i } }) ; redemander l'actif le coupe
 function mapModeNext(ui, id, want) {
   var suivant = { draw: null, kind: null, editOf: null, edit: null, add: null };
