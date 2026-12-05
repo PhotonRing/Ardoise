@@ -3,6 +3,7 @@
 // couleur et surlignage l'enveloppent. Code et Lien sur un élément entier : posés sur le texte autour ; Pastille : rien.
 // Origine : spec elements-insecables, tickets 02 à 04.
 import { jusqua } from './outils/attente.mjs';
+import { figer, ecart } from './outils/geste-refuse.mjs';
 
 // bloc à placer seul (avec un paragraphe voisin), champ à trouver, valeur enregistrée à relire ; ligne : seconde ligne d'un bloc texte
 const AVANT_LIGNE = 'Première ligne';
@@ -141,34 +142,27 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
   await GESTES.code();
   const zw = await jusqua(evalue, `document.querySelector('.fld[data-b="ba"] code') ? document.querySelector('.fld[data-b="ba"] .lg').innerHTML : ''`, 1000); mesure();
   if (zw !== 'Un<code>\u200b</code>mot') echec(`Code sur une espace sans chasse seule : ${JSON.stringify(zw)}, attendu le code posé comme avant`);
-  // un geste refusé ne change pas la sélection affichée
+  // un geste refusé ne change ni le HTML, ni l'historique, ni la sélection affichée
   for (const [depart, a, b, geste, texte, quoi] of [
     [FIN, 3, 10, 'pill', 'mot fin', 'Pastille à cheval refusée'],
     [PILL('Un mot') + PILL('Deux'), 3, 8, 'code', 'motDe', 'Code entre deux pastilles voisines refusé'],
     [AFB, 'formule', null, 'code', null, 'Code sur la formule seule refusé'],
+    [AFB, 'a ', ' b', 'pill', null, 'Pastille sur une formule refusée'],
   ]) {
     await evalue(PREPARER('p', depart, a, b));
-    const avant = await evalue(`(() => { const r = getSelection().getRangeAt(0); return [r.startContainer.nodeName, r.startOffset, r.endContainer.nodeName, r.endOffset, getSelection().toString()].join('|'); })()`);
+    const avant = await figer(evalue, CHAMP.p);
+    if (texte !== null && !avant.sel.endsWith('|' + texte)) echec(`${quoi} : sélection de départ ${avant.sel}`);
     await GESTES[geste]();
-    await resultat('p', depart, depart);
-    const apres = await evalue(`(() => { const r = getSelection().getRangeAt(0); return [r.startContainer.nodeName, r.startOffset, r.endContainer.nodeName, r.endOffset, getSelection().toString()].join('|'); })()`); mesure();
-    if (apres !== avant || (texte !== null && !avant.endsWith('|' + texte))) echec(`${quoi} : sélection ${apres}, avant ${avant}`);
+    const e = await ecart(evalue, avant); mesure();
+    if (e) echec(`${quoi} : ${e}`);
   }
-  // Code sur la formule seule : pas d'étape d'historique
-  await evalue(PREPARER('p', AFB, 'formule', null)); await compterEtapes();
-  await GESTES.code();
-  if (await jusqua(evalue, 'window.__n > 0', 700)) echec('Code sur la formule seule : une étape d\'historique posée');
-  mesure();
 
   // Lien dans le nom d'une pastille : la fenêtre de lien ne s'ouvre pas
   await evalue(PREPARER('p', FIN, 1, 3));
   await clic('.bmf [data-mf="link"]');
   if (await jusqua(evalue, `!!document.querySelector('.link-pop')`, 400)) { echec('Lien dans le nom d\'une pastille : fenêtre de lien ouverte'); await touche('Escape', 'Escape', 27, 0); }
   mesure();
-  // Pastille refusée : pas d'étape ; Ctrl+Z annule la frappe d'avant
-  await evalue(PREPARER('p', AFB, 'a ', ' b')); await compterEtapes();
-  await GESTES.pill();
-  if (await jusqua(evalue, 'window.__n > 0', 700)) echec('Pastille sur une formule : une étape d\'historique posée');
+  // Pastille refusée : Ctrl+Z annule la frappe d'avant
   await evalue(PREPARER('p', AFB, ' b', null)); await compterEtapes();
   await cdp('Input.insertText', { text: 'x' });
   const afbx = 'a ' + F('x^2') + 'x';
