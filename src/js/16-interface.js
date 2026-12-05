@@ -467,21 +467,30 @@ function effacerPlage(r, fld) {
   Array.prototype.slice.call(f.childNodes).forEach(function (x) { if (x.nodeType === 1) sansForme(x); });
   var premier = f.firstChild, dernier = f.lastChild; if (!premier) return null;
   r.insertNode(f);
-  // formes vidées aux bords de la sélection (extractContents y laisse des éléments vides) retirées
-  Array.prototype.slice.call(fld.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, ' + ELEMENTS_INSECABLES)) x.remove(); });
+  retirerFormesVides(fld);
   return [premier, dernier];
+}
+// formes vidées aux bords d'une sélection (extractContents y laisse des éléments vides) retirées
+function retirerFormesVides(borne) {
+  Array.prototype.slice.call(borne.querySelectorAll('*')).reverse().forEach(function (x) { if (deForme(x) && !sansZ(x.textContent) && !x.querySelector('br, ' + ELEMENTS_INSECABLES)) x.remove(); });
+}
+// lignes d'un bloc texte touchées par la plage r (une sélection qui finit au début d'une ligne la touche), ou []
+function lignesCroisees(fld, r) { return fld.hasAttribute('data-texte') ? lignesDe(fld).filter(function (lg) { return r.intersectsNode(lg); }) : []; }
+// plage r bornée à la ligne lg : une sélection qui finit hors de la ligne (fin du champ) n'en coupe pas l'élément
+function plageDeLigne(lg, r) {
+  var p = document.createRange(); p.selectNodeContents(lg);
+  if (lg.contains(r.startContainer)) p.setStart(r.startContainer, r.startOffset);
+  if (lg.contains(r.endContainer)) p.setEnd(r.endContainer, r.endOffset);
+  return p;
 }
 function effacerForme(s, r, fld) {
   if (s.isCollapsed) return;
   session.valider();   // la frappe en attente est une étape, Effacer en est une autre
   // bloc texte : ligne par ligne, pour que les lignes, leurs niveaux et leurs réglages restent (12-bloc-texte.js)
-  var ls = fld.hasAttribute('data-texte') ? lignesDe(fld).filter(function (lg) { return r.intersectsNode(lg); }) : [];
-  // chaque ligne bornée à elle-même : une sélection qui finit hors de la ligne (fin du champ) n'en coupe pas l'élément
+  var ls = lignesCroisees(fld, r);
   var bornes = ls.length ? ls : [fld], a = null, z = null;
   bornes.forEach(function (b) {
-    var p = r;
-    if (ls.length) { p = document.createRange(); p.selectNodeContents(b); if (b.contains(r.startContainer)) p.setStart(r.startContainer, r.startOffset); if (b.contains(r.endContainer)) p.setEnd(r.endContainer, r.endOffset); }
-    var x = effacerPlage(p, b); if (x) { if (!a) a = x[0]; z = x[1]; }
+    var x = effacerPlage(ls.length ? plageDeLigne(b, r) : r, b); if (x) { if (!a) a = x[0]; z = x[1]; }
   });
   if (!a) return;
   var nr = document.createRange(); nr.setStartBefore(a); nr.setEndAfter(z);
@@ -666,14 +675,11 @@ document.addEventListener('selectionchange', function () {
 // la plage de travail est une copie : la sélection affichée ne change qu'au succès
 function wrapInline(tag, cls, href, fld) {
   var s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
-  var choisie = s.getRangeAt(0), r = repousserHorsInsecables(choisie.cloneRange(), fld);
-  if (cls) { if (contientInsecable(r)) return; }   // Pastille sur un élément insécable : rien, sans étape
+  var choisie = s.getRangeAt(0), r = choisie.cloneRange(), ls = lignesCroisees(fld, choisie);
+  if (ls.length > 1) { if (!cls) formeSurLignes(s, choisie, ls, tag, href, fld); return; }   // Pastille sur plusieurs lignes : rien, sans étape
+  if (cls) { if (contientInsecable(repousserHorsInsecables(r, fld))) return; }   // Pastille sur un élément insécable : rien, sans étape
   else {
-    // bord repoussé hors d'une pastille : Code et Lien la laissent dehors ; plage rognée sans texte : rien
-    var debutRepousse = r.compareBoundaryPoints(Range.START_TO_START, choisie) !== 0, finRepousse = r.compareBoundaryPoints(Range.END_TO_END, choisie) !== 0;
-    if (debutRepousse) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
-    if (finRepousse) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
-    if ((debutRepousse || finRepousse) && (r.collapsed || !sansZ(r.toString()))) return;
+    if (!rognerHorsInsecables(r, fld)) return;
     if (contientInsecable(r)) return envelopperAutour(s, r, tag, href, fld);
   }
   var el = nouvelleForme(tag, cls, href);
@@ -683,6 +689,62 @@ function wrapInline(tag, cls, href, fld) {
   s.removeAllRanges(); var nr2 = document.createRange(); nr2.selectNodeContents(el); s.addRange(nr2);
   fire(fld);
   return el;
+}
+// bord de r dans un élément insécable : Code et Lien le laissent dehors (r rogné) ; plage rognée sans texte : false
+function rognerHorsInsecables(r, borne) {
+  var choisie = r.cloneRange(); repousserHorsInsecables(r, borne);
+  var debutRepousse = r.compareBoundaryPoints(Range.START_TO_START, choisie) !== 0, finRepousse = r.compareBoundaryPoints(Range.END_TO_END, choisie) !== 0;
+  if (debutRepousse) r.setStartAfter(r.startContainer.childNodes[r.startOffset]);
+  if (finRepousse) r.setEndBefore(r.endContainer.childNodes[r.endOffset - 1]);
+  return !((debutRepousse || finRepousse) && (r.collapsed || !sansZ(r.toString())));
+}
+// textes de la plage p (sous la ligne lg) hors des éléments insécables, sans les espaces sans chasse : [{ n, t }]
+function textesDe(p, lg) {
+  var w = document.createTreeWalker(lg, NodeFilter.SHOW_TEXT), n, res = [];
+  var dansInsecable = function (x) { for (; x && x !== lg; x = x.parentNode) if (estInsecable(x)) return true; return false; };
+  while ((n = w.nextNode())) {
+    if (!p.intersectsNode(n) || dansInsecable(n)) continue;
+    var t = n.nodeValue, fin = n === p.endContainer ? p.endOffset : t.length, deb = n === p.startContainer ? p.startOffset : 0;
+    t = sansZ(t.slice(deb, fin)); if (t) res.push({ n: n, t: t });
+  }
+  return res;
+}
+// Code ou Lien sur plusieurs lignes d'un bloc texte (ticket 06) : chaque ligne bornée à elle-même reçoit sa forme sur sa partie
+// sélectionnée ; lignes, niveaux et réglages restent ; une partie sans texte n'en reçoit pas. Code sur des parties toutes en
+// code le retire de chacune. Aucune partie avec du texte : rien. Une étape ; sélection du premier au dernier morceau
+function formeSurLignes(s, choisie, ls, tag, href, fld) {
+  var parts = [];
+  ls.forEach(function (lg) {
+    var p = plageDeLigne(lg, choisie), t;
+    if (rognerHorsInsecables(p, lg) && !p.collapsed && (t = textesDe(p, lg)).length) parts.push({ lg: lg, p: p, textes: t });
+  });
+  if (!parts.length) return;
+  var retirer = tag === 'code' && parts.every(function (x) { return x.textes.every(function (y) { var c = y.n.parentNode.closest('code'); return c && x.lg.contains(c); }); });
+  session.valider();   // la frappe en attente est une étape, le geste en est une autre
+  var a = null, z = null;
+  parts.forEach(function (x) {
+    var m = retirer ? retirerCodePartie(x.p, x.lg) : envelopperPartie(x.p, x.lg, tag, href);
+    if (m) { if (!a) a = m[0]; z = m[1]; }
+  });
+  if (a) { var nr = document.createRange(); nr.setStartBefore(a); nr.setEndAfter(z); s.removeAllRanges(); s.addRange(nr); }
+  fire(fld); session.valider();
+}
+// forme posée sur chaque morceau de texte de la plage p entre les éléments insécables ; rend le premier et le dernier, ou null
+function envelopperPartie(p, lg, tag, href) {
+  var f = p.extractContents(); defaireMemeForme(tag, f);
+  var m = envelopperMorceaux(f, function () { return nouvelleForme(tag, '', href); });
+  p.insertNode(f); retirerFormesVides(lg);
+  return m.length ? [m[0], m[m.length - 1]] : null;
+}
+// code retiré de la plage p : un code qui l'englobe est coupé en trois ; rend le premier et le dernier nœud, ou null
+function retirerCodePartie(p, lg) {
+  var n = p.commonAncestorContainer, haut = null; if (n.nodeType !== 1) n = n.parentNode;
+  for (; n && n !== lg && !estInsecable(n); n = n.parentNode) if (n.tagName === 'CODE') haut = n;
+  if (haut) p = couperAutour(haut, p);
+  var f = p.extractContents(); defaireMemeForme('code', f);
+  var premier = f.firstChild, dernier = f.lastChild; if (!premier) return null;
+  p.insertNode(f); retirerFormesVides(lg);
+  return [premier, dernier];
 }
 function nouvelleForme(tag, cls, href) { var e = document.createElement(tag); if (cls) e.className = cls; if (href) e.setAttribute('href', href); return e; }
 // même famille seulement : une couleur ou un surlignage enveloppé reste
