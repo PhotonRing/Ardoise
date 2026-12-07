@@ -4,6 +4,7 @@
 // chacun en image dans Copier pour Office (formules[mode][source] lisait Object.prototype).
 // Origine : pentest du 2026-12-05 (sonde zz-pentest-collage.mjs), spec robustesse-pentest, ticket 07 (sujet 4).
 import { jusqua } from './outils/attente.mjs';
+import { copierPourOffice } from './outils/copier-office.mjs';
 
 const NOMS = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'];
 const TEX = NOMS.map((n) => '\\' + n);
@@ -61,11 +62,8 @@ export default async function ({ ecran, charger, cdp, evalue, mesure, echec }) {
   // Copier pour Office des formules sans barre oblique : une image par formule, de vraie source et de vraie taille
   mesure();
   await evalue('navigator.clipboard.writeText("vide").then(() => true)');
-  await evalue(`(() => { const t = document.querySelector('.toast'); if (t) t.remove(); const b = document.querySelector('.blk[data-id="nu"] [data-act="menu-bloc"]'); b.scrollIntoView({ block: 'center' }); b.click(); return true; })()`);
-  const p = await jusqua(evalue, `(() => { const x = [...document.querySelectorAll('.menu-bloc .mi')].find((m) => m.textContent.includes('Copier pour Office')); if (!x) return null; const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  if (!p) echec('« Copier pour Office » absent du menu ⋯ du paragraphe');
+  if (!(await copierPourOffice({ cdp, evalue }, 'nu'))) echec('« Copier pour Office » absent du menu ⋯ du paragraphe');
   else {
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
     const html = await jusqua(evalue, `(async () => { for (const i of await navigator.clipboard.read()) if (i.types.includes('text/html')) return (await i.getType('text/html')).text(); return null; })()`, 15000);
     if (!html) echec('Copier pour Office : aucun HTML dans le presse-papier (' + await evalue('(document.querySelector(".toast") || {}).textContent || ""') + ')');
     else {

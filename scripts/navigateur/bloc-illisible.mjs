@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { jusqua } from './outils/attente.mjs';
+import { copierPourOffice } from './outils/copier-office.mjs';
 
 const LIBELLE = (l) => 'Ce bloc (' + l + ') n\'a pas pu s\'afficher : ses données sont gardées telles quelles.';
 const CARTE = (id, label) => ({ id, type: 'map', height: 240, bg: 'vector', view: { lat: 48, lon: 2, z: 4 }, markers: [{ lat: 48.85, lon: 2.35, label, color: 'bad' }], zones: [], routes: [], list: true });
@@ -24,6 +25,9 @@ const DOC = { v: 6, id: 'doc-bloc-illisible', title: 'Illisible', pages: [
   { id: 'p2', title: 'Suite', blocks: [{ id: 'y1', type: 'note', variant: 'info', html: 'Autre page' }] },
 ] };
 const CASSES = ['kc', 'gc', 'mc'];
+// blocs cassés d'une liste (enfants des groupes compris), dans l'ordre, en JSON ; autonome : appelée ici et, par sa source, dans la page
+const bruts = (blocs, casses) => { const t = []; const v = (l) => l.forEach((b) => { t.push(b); if (b.blocks) v(b.blocks); }); v(blocs);
+  return t.filter((b) => casses.includes(b.id)).map((b) => JSON.stringify({ id: b.id, type: b.type, html: b.html, markers: b.markers })); };
 const INJECTION = `
 window.__erreurs = []; var __ce = console.error; console.error = function () { window.__erreurs.push(Array.prototype.map.call(arguments, String)); return __ce.apply(console, arguments); };
 ['rendu', 'office', 'elements'].forEach(function (n) { var f0 = T.note[n]; T.note[n] = function (b) { if (b.id === 'kc' || b.id === 'gc') throw new Error(n + ' forcé'); return f0.apply(this, arguments); }; });
@@ -80,28 +84,22 @@ export default async function ({ ecran, cdp, evalue, visibles, mesure, echec }) 
     attendu('édition : barre complète d\'un voisin', voisin, voisin);
 
     // données inchangées, dans le document et dans le fichier enregistré
-    const brut = (b) => JSON.stringify({ id: b.id, type: b.type, html: b.html, markers: b.markers });
-    const avant = DOC.pages[0].blocks.flatMap((b) => [b].concat(b.blocks || [])).filter((b) => CASSES.includes(b.id)).map(brut);
-    const enDoc = await evalue(`(() => { const t = []; const v = (l) => l.forEach((b) => { t.push(b); if (b.blocks) v(b.blocks); }); v(window.ardoise.doc.pages[0].blocks);
-      return t.filter((b) => ${JSON.stringify(CASSES)}.includes(b.id)).map((b) => JSON.stringify({ id: b.id, type: b.type, html: b.html, markers: b.markers })); })()`);
+    const avant = bruts(DOC.pages[0].blocks, CASSES);
+    const enDoc = await evalue(`(${bruts})(window.ardoise.doc.pages[0].blocks, ${JSON.stringify(CASSES)})`);
     attendu('données inchangées dans le document', JSON.stringify(enDoc) === JSON.stringify(avant), enDoc);
     await evalue(GUET);
     await evalue(`Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }), window.ardoise.save(), true`);
     await jusqua(evalue, '!!window.__export');
-    const enFichier = await evalue(`(() => { const d = new DOMParser().parseFromString(window.__export || '', 'text/html'), j = JSON.parse(d.getElementById('ardoise-doc').textContent), t = [];
-      const v = (l) => l.forEach((b) => { t.push(b); if (b.blocks) v(b.blocks); }); v((j.pages ? j.pages[0] : j).blocks);
-      return t.filter((b) => ${JSON.stringify(CASSES)}.includes(b.id)).map((b) => JSON.stringify({ id: b.id, type: b.type, html: b.html, markers: b.markers })); })()`);
+    const enFichier = await evalue(`(() => { const d = new DOMParser().parseFromString(window.__export || '', 'text/html'), j = JSON.parse(d.getElementById('ardoise-doc').textContent);
+      return (${bruts})((j.pages ? j.pages[0] : j).blocks, ${JSON.stringify(CASSES)}); })()`);
     attendu('données inchangées à l\'enregistrement', JSON.stringify(enFichier) === JSON.stringify(avant), enFichier);
 
     // Copier pour Office du groupe : l'enfant illisible omis, son voisin gardé, aucune alerte
     await cdp('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
     await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
     await evalue('navigator.clipboard.writeText("vide").then(() => true)');
-    await evalue(`(() => { const b = document.querySelector('.blk[data-id="g1"] > .collant [data-act="menu-bloc"]'); b.scrollIntoView({ block: 'center' }); b.click(); return true; })()`);
-    const mi = await jusqua(evalue, `(() => { const x = [...document.querySelectorAll('.menu-bloc .mi')].find((m) => m.textContent.includes('Copier pour Office')); if (!x) return null; const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    if (!mi) echec('« Copier pour Office » absent du menu ⋯ du groupe');
+    if (!(await copierPourOffice({ cdp, evalue }, 'g1'))) echec('« Copier pour Office » absent du menu ⋯ du groupe');
     else {
-      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: mi.x, y: mi.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
       const pp = await jusqua(evalue, `(async () => { const o = {}; for (const i of await navigator.clipboard.read()) for (const t of i.types) o[t] = await (await i.getType(t)).text(); return o['text/html'] ? o : null; })()`);
       const ok = !!pp && ['text/html', 'text/plain'].every((t) => pp[t].includes('Enfant voisin') && !pp[t].includes('Enfant cassé') && !pp[t].includes('pas pu s\'afficher'));
       attendu('Copier pour Office : enfant illisible omis, voisin gardé', ok, pp);
