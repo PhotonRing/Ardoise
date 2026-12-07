@@ -366,7 +366,8 @@ function requeteElements(b, x) {
 }
 function requeteNormaliser(nb, b, newer) {
   // vue nombre d'Ardoise 1.7 (pas de cartes enregistrées) : carte équivalente à l'ancien affichage
-  if (!(Array.isArray(b.cards) && b.cards.length)) { nb.cards = [qDefCard(nb)]; delete nb.cards[0].id; }   // sans id, comme en 1.23 (qNormFiltres)
+  // (cartes d'un autre genre que le tableau vidées d'abord : qDefCard les parcourt)
+  if (!(Array.isArray(b.cards) && b.cards.length)) { nb.cards = []; nb.cards = [qDefCard(nb)]; delete nb.cards[0].id; }   // sans id, comme en 1.23 (qNormFiltres)
   // requête : le miroir des anciens filtres (05-migrations.js) n'est jamais repris en mémoire ; listes de filtres assainies
   if (!newer) { oterAnciensFiltres(nb); qNormFiltres(nb); }
 }
@@ -437,7 +438,7 @@ var kanbanSaisie = {
 var Q_FORME_FILTRE = { prop: '', vals: [''], mode: '', colonne: '' };
 T.query = { label: 'Requête', ic: '⌕', desc: 'Fiches de faits, lignes de tableaux ou cases à cocher filtrées par pastilles : tableau, liste ou nombre', kw: 'requete query dataview filtre recherche pastille tag compteur widget tableau liste nombre',
     make: function () { return { title: '', src: 'facts', scope: 'doc', view: 'table', cards: [{ id: uid(), label: '', total: 'none' }] }; }, sans: ['reglages'],
-  formes: { cards: [{ label: '', total: '', filtres: [Q_FORME_FILTRE], tfiltres: [Q_FORME_FILTRE] }], filtres: [Q_FORME_FILTRE], colonnes: { mode: '', noms: [''], ordre: [''] }, champs: { masques: [''], ordre: [''] } },
+  formes: { cards: [{ label: '', total: '', filtres: [Q_FORME_FILTRE], tfiltres: [Q_FORME_FILTRE] }], filtres: [Q_FORME_FILTRE], colonnes: { mode: '', noms: [''], ordre: [''] }, champs: { masques: [''], ordre: [''] }, sortBy: '', sortDir: '' },
   rendu: requeteRendu, elements: requeteElements, office: requeteOffice, normaliser: requeteNormaliser, libelle: requeteLibelle };
 T.kanban = { label: 'Kanban', ic: '▥', desc: 'Colonnes de cartes à déplacer (échéance et responsable facultatifs)', kw: 'kanban tableau taches suivi colonnes cartes trello projet',
     make: function () { return { cols: [{ id: uid(), title: 'À faire', cards: [] }, { id: uid(), title: 'En cours', cards: [] }, { id: uid(), title: 'Fait', cards: [] }] }; }, sans: ['reglages'],
