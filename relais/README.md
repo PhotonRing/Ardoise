@@ -21,6 +21,10 @@ Il écoute sur le port 8787 et range ses données dans `./donnees`. Réglages pa
 | `DONNEES` | `./donnees` | Dossier des données (un sous-dossier par document) |
 | `MAX_TRAME` | `20` | Taille maximale d'un envoi, en Mo (un document avec beaucoup d'images peut demander plus) |
 | `MAX_SALON` | `200` | Place maximale par document, en Mo |
+| `MAX_TOTAL` | `2048` | Place maximale de tous les documents ensemble, en Mo : au-delà, les envois sont refusés |
+| `MAX_SALONS` | `1000` | Nombre maximal de documents : au-delà, un nouveau document est refusé, un document connu entre toujours |
+| `MAX_CONNEXIONS_IP` | `20` | Connexions ouvertes en même temps par adresse IP : au-delà, la connexion est refusée (HTTP 429) |
+| `IP_ENTETE` | (aucun) | Derrière un proxy, en-tête qui porte l'adresse d'origine (`X-Forwarded-For`) : seule sa dernière adresse compte |
 
 ### Avec Docker
 
@@ -38,9 +42,13 @@ Un document ouvert depuis un site en `https://` ne peut joindre qu'un relais en 
 
 ```
 relais.exemple.fr {
-	reverse_proxy 127.0.0.1:8787
+	reverse_proxy 127.0.0.1:8787 {
+		header_up X-Forwarded-For {remote_host}
+	}
 }
 ```
+
+Lancez alors le relais avec `HOTE=127.0.0.1 IP_ENTETE=X-Forwarded-For` : sans `IP_ENTETE`, toutes les connexions viennent de l'adresse du proxy et partagent la limite `MAX_CONNEXIONS_IP`. Avec `IP_ENTETE`, le relais ne doit être joignable que par le proxy, sinon un client pourrait écrire lui-même l'en-tête et choisir son adresse.
 
 Avec nginx, transmettez les en-têtes `Upgrade` et `Connection` (WebSocket) vers `127.0.0.1:8787`.
 
@@ -54,7 +62,7 @@ Le relais garde un journal chiffré des modifications. Régulièrement, une copi
 
 ## Sauvegarde et nettoyage
 
-Les données d'un document sont dans `DONNEES/<identifiant>/` : `cle` (empreinte de l'empreinte de la clé), `journal.jsonl` et `instantane.json`. Supprimer ce dossier (relais arrêté) efface tout ce que le relais sait de ce document. Ses copies le lui renverront à leur prochaine connexion.
+Les données d'un document sont dans `DONNEES/<identifiant>/` : `cle` (empreinte de l'empreinte de la clé), `journal.jsonl` et `instantane.json`. Supprimer ce dossier (relais arrêté) efface tout ce que le relais sait de ce document. Ses copies le lui renverront à leur prochaine connexion. Un document qui n'a jamais rien reçu (le fichier `cle` seul) est effacé tout seul, cinq minutes après sa dernière connexion.
 
 ## Protocole
 
