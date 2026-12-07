@@ -1,16 +1,22 @@
-// Essai du relais (relais/relais.mjs) : deux copies, diffusion, rattrapage, instantané, clé refusée, redémarrage.
+// Essai du relais (relais/relais.mjs) : deux copies, diffusion, rattrapage, instantané, clé refusée, redémarrage,
+// puis les plafonds : fragments, place totale, nombre de salons, déchargement et comptage au démarrage.
 // node scripts/test-relais.mjs
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import crypto from 'node:crypto';
+import { appendFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const dir = mkdtempSync(path.join(tmpdir(), 'relais-'));
+let dir = mkdtempSync(path.join(tmpdir(), 'relais-'));
+const dossiers = [dir];
 const port = 20000 + Math.floor(Math.random() * 20000);
 const url = `ws://127.0.0.1:${port}`;
 let proc;
-const demarrer = () => new Promise((res, rej) => {
-  proc = spawn(process.execPath, [new URL('../relais/relais.mjs', import.meta.url).pathname], { env: { ...process.env, PORT: port, HOTE: '127.0.0.1', DONNEES: dir, MAX_TRAME: '1' } });
+// env : variables en plus (MAX_TOTAL, MAX_SALONS, ESSAI_DECHARGEMENT_MS…) ; neuf : nouveau dossier DONNEES vide
+const demarrer = (env = {}, neuf = false) => new Promise((res, rej) => {
+  if (neuf) { dir = mkdtempSync(path.join(tmpdir(), 'relais-')); dossiers.push(dir); }
+  proc = spawn(process.execPath, [new URL('../relais/relais.mjs', import.meta.url).pathname], { env: { ...process.env, PORT: port, HOTE: '127.0.0.1', DONNEES: dir, MAX_TRAME: '1', ...env } });
   proc.stdout.on('data', (d) => { if (String(d).includes('Relais')) res(); });
   proc.stderr.on('data', (d) => process.stderr.write(d));
   proc.on('exit', (c) => { if (c) rej(new Error('relais arrêté : ' + c)); });
@@ -27,6 +33,64 @@ const client = () => new Promise((res, rej) => {
 });
 const ok = (c, m) => { if (!c) throw new Error(m); };
 const salonId = 'S'.repeat(43), auth = 'A'.repeat(43);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+// attend qu'une condition devienne vraie (2 s au plus) plutôt qu'une attente fixe ; rend la dernière valeur
+const jusqua = async (f, ms = 2000) => { const fin = Date.now() + ms; let v; while (!(v = f()) && Date.now() < fin) await pause(20); return v; };
+
+// Poignée de main brute (node:net) : le WebSocket de Node ne sait ni fragmenter ni poser d'en-tête.
+// brut({ entetes }) → { statut, sock, trame(op, donnees, fin), envoyer(o), attendre(f, ms), fermeture(ms) }.
+// Un statut autre que 101 (un refus HTTP) est rendu aussi, avec la socket telle que le relais l'a laissée.
+const brut = ({ entetes = {} } = {}) => new Promise((res, rej) => {
+  const sock = net.connect(port, '127.0.0.1');
+  const lignes = Object.entries({ Host: `127.0.0.1:${port}`, Upgrade: 'websocket', Connection: 'Upgrade', 'Sec-WebSocket-Key': crypto.randomBytes(16).toString('base64'), 'Sec-WebSocket-Version': '13', ...entetes })
+    .map(([k, v]) => `${k}: ${v}\r\n`).join('');
+  let tampon = Buffer.alloc(0), ouvert = false, code = null, ferme = false;
+  const file = [], att = [], attFerme = [];
+  const recu = (m) => { const w = att.findIndex((a) => a.f(m)); if (w >= 0) att.splice(w, 1)[0].r(m); else file.push(m); };
+  const lire = () => {
+    for (;;) {
+      if (tampon.length < 2) return;
+      let n = tampon[1] & 127, o = 2;
+      if (n === 126) { if (tampon.length < 4) return; n = tampon.readUInt16BE(2); o = 4; }
+      else if (n === 127) { if (tampon.length < 10) return; n = Number(tampon.readBigUInt64BE(2)); o = 10; }
+      if (tampon.length < o + n) return;
+      const op = tampon[0] & 15, p = tampon.subarray(o, o + n); tampon = tampon.subarray(o + n);
+      if (op === 1) recu(JSON.parse(p.toString('utf8')));
+      else if (op === 8) code = p.length >= 2 ? p.readUInt16BE(0) : 1005;
+    }
+  };
+  const r = {
+    sock, statut: 0,
+    // trame masquée, comme l'envoie un navigateur ; fin = false pour un fragment
+    trame: (op, donnees, fin = true) => {
+      const d = Buffer.from(donnees), n = d.length, k = crypto.randomBytes(4), b0 = (fin ? 0x80 : 0) | op;
+      const h = n < 126 ? Buffer.from([b0, 0x80 | n]) : n < 65536 ? Buffer.from([b0, 0x80 | 126, n >> 8, n & 255]) : Buffer.alloc(10);
+      if (n >= 65536) { h[0] = b0; h[1] = 0x80 | 127; h.writeBigUInt64BE(BigInt(n), 2); }
+      for (let i = 0; i < n; i++) d[i] ^= k[i & 3];
+      if (!sock.destroyed) sock.write(Buffer.concat([h, k, d]));
+    },
+    envoyer: (o) => r.trame(1, JSON.stringify(o)),
+    attendre: (f, ms = 2000) => new Promise((ok2, ko) => { const i = file.findIndex(f); if (i >= 0) return ok2(file.splice(i, 1)[0]); const t = setTimeout(() => ko(new Error('attente dépassée')), ms); att.push({ f, r: (m) => { clearTimeout(t); ok2(m); } }); }),
+    // une fois la socket fermée : code de la trame de fermeture reçue, ou null sans elle
+    fermeture: (ms = 2000) => new Promise((ok2, ko) => { if (ferme) return ok2(code); const t = setTimeout(() => ko(new Error('fermeture attendue')), ms); attFerme.push((c) => { clearTimeout(t); ok2(c); }); }),
+  };
+  sock.on('connect', () => sock.write(`GET / HTTP/1.1\r\n${lignes}\r\n`));
+  sock.on('data', (d) => {
+    tampon = Buffer.concat([tampon, d]);
+    if (!ouvert) {
+      const i = tampon.indexOf('\r\n\r\n'); if (i < 0) return;
+      r.statut = +tampon.subarray(0, i).toString().split(' ')[1]; tampon = tampon.subarray(i + 4); ouvert = true;
+      res(r);
+    }
+    lire();
+  });
+  sock.on('close', () => { ferme = true; if (!ouvert) { ouvert = true; res(r); } attFerme.splice(0).forEach((f) => f(code)); });
+  sock.on('error', (e) => { if (!ouvert) rej(e); });
+});
+// rejoint un salon et rend le bienvenue ou l'erreur
+const rejoindre = (x, salon, cle = auth, depuis = 0) => { x.send({ t: 'rejoindre', salon, auth: cle, depuis }); return x.attendre((m) => m.t === 'bienvenue' || m.t === 'erreur'); };
+const salonN = (i) => 'N' + String(i).padStart(42, '0');
+
 try {
   await demarrer();
   const a = await client(), b = await client();
@@ -60,8 +124,89 @@ try {
   ok(we.seq === 5 && we.snap && we.snap.d === 'etat-1-4' && we.trames.map((t) => t.d).join() === 'x5', 'après redémarrage : ' + JSON.stringify(we));
   e.send({ t: 'envoi', id: 1, d: 'x6' }); ok((await e.attendre((m) => m.t === 'recu')).s === 6, 'numérotation reprise');
   e.ws.close();
+  await arreter();
+
+  // ---------- Fragments : la taille cumulée d'un message fragmenté est bornée à 2 × MAX_TRAME + 64 Ko ----------
+  await demarrer({}, true);
+  const f = await brut(); ok(f.statut === 101, 'poignée de main brute : ' + f.statut);
+  f.envoyer({ t: 'rejoindre', salon: salonId, auth, depuis: 0 }); await f.attendre((m) => m.t === 'bienvenue');
+  const morceau = 'y'.repeat(64 * 1024);
+  f.trame(1, morceau, false);
+  for (let i = 0; i < 40 && !f.sock.destroyed; i++) { f.trame(0, morceau, false); await pause(5); }
+  ok((await f.attendre((m) => m.t === 'erreur')).code === 'trop-gros', 'fragments au-delà de la borne : trop-gros');
+  ok((await f.fermeture()) === 1009, 'fragments au-delà de la borne : fermeture 1009');
+  await arreter();
+
+  // ---------- Place totale : MAX_TOTAL (Mo) compte tous les salons ----------
+  await demarrer({ MAX_TOTAL: '0.01' }, true); // 10 485 octets
+  const g = await client(); await rejoindre(g, salonId);
+  g.send({ t: 'envoi', id: 1, d: 'a'.repeat(6000) }); ok((await g.attendre((m) => m.t === 'recu')).s === 1, 'premier envoi sous le plafond');
+  g.send({ t: 'envoi', id: 2, d: 'b'.repeat(6000) });
+  const pg = await g.attendre((m) => m.t === 'erreur');
+  ok(pg.code === 'plein' && pg.id === 2 && pg.msg === 'Le relais est plein pour ce document', 'envoi au-delà du plafond : ' + JSON.stringify(pg));
+  // un autre salon partage la même place
+  const g2 = await client(); await rejoindre(g2, salonN(1));
+  g2.send({ t: 'envoi', id: 1, d: 'c'.repeat(5000) }); ok((await g2.attendre((m) => m.t === 'erreur')).code === 'plein', 'plafond commun à tous les salons');
+  // un instantané qui réduit la place est accepté, même relais plein
+  g.send({ t: 'instantane', jusqua: 1, d: 'i'.repeat(1000) });
+  await pause(100);
+  const g3 = await client();
+  ok((await rejoindre(g3, salonId)).snap?.d.length === 1000, 'instantané qui réduit la place accepté');
+  g.send({ t: 'envoi', id: 3, d: 'b'.repeat(6000) }); ok((await g.attendre((m) => m.t === 'recu')).s === 2, 'place libérée par l’instantané');
+  // un instantané qui ferait dépasser le plafond est ignoré
+  g.send({ t: 'instantane', jusqua: 2, d: 'j'.repeat(11000) });
+  await pause(100);
+  const g4 = await client(); const wg4 = await rejoindre(g4, salonId);
+  ok(wg4.snap.s === 1 && wg4.trames.length === 1, 'instantané au-delà du plafond ignoré : ' + JSON.stringify({ s: wg4.snap.s, n: wg4.trames.length }));
+  [g, g2, g3, g4].forEach((x) => x.ws.close());
+  await arreter();
+
+  // ---------- Nombre de salons : MAX_SALONS refuse un salon inconnu, un salon connu entre toujours ----------
+  await demarrer({ MAX_SALONS: '2', ESSAI_DECHARGEMENT_MS: '200' }, true);
+  const h1 = await client(), h2 = await client(), h3 = await client();
+  await rejoindre(h1, salonN(1)); h1.send({ t: 'envoi', id: 1, d: 'a'.repeat(6000) }); await h1.attendre((m) => m.t === 'recu');
+  await rejoindre(h2, salonN(2)); h2.send({ t: 'envoi', id: 1, d: 'b'.repeat(10) }); await h2.attendre((m) => m.t === 'recu');
+  const ph = await rejoindre(h3, salonN(3));
+  ok(ph.t === 'erreur' && ph.code === 'plein' && ph.msg === 'Le relais n’accepte plus de nouveau document', 'salon inconnu au-delà du plafond : ' + JSON.stringify(ph));
+  ok(!existsSync(path.join(dir, salonN(3))), 'salon refusé : rien écrit sur le disque');
+  const h4 = await client(); ok((await rejoindre(h4, salonN(1))).t === 'bienvenue', 'salon connu accepté au plafond');
+
+  // ---------- Déchargement : un salon sans connexion sort de la mémoire, puis il est relu du disque sans perte ----------
+  [h1, h2, h3, h4].forEach((x) => x.ws.close());
+  await pause(400);
+  // relu du disque : une ligne ajoutée au journal pendant qu'il est déchargé apparaît au retour d'une copie
+  appendFileSync(path.join(dir, salonN(1), 'journal.jsonl'), JSON.stringify({ s: 2, d: 'disque' }) + '\n');
+  const h5 = await client(); const wh5 = await rejoindre(h5, salonN(1));
+  ok(wh5.seq === 2 && wh5.trames.map((t) => t.d.slice(0, 6)).join() === 'aaaaaa,disque', 'salon déchargé puis relu sans perte : ' + JSON.stringify({ seq: wh5.seq, n: wh5.trames.length }));
+  h5.ws.close();
+  await arreter();
+
+  // ---------- Comptage au démarrage : salons et place sont comptés d'après les fichiers, sans charger les journaux ----------
+  await demarrer({ MAX_SALONS: '2', MAX_TOTAL: '0.01' });
+  const k1 = await client(); ok((await rejoindre(k1, salonN(3))).code === 'plein', 'au redémarrage : salons du disque comptés');
+  const k2 = await client(); ok((await rejoindre(k2, salonN(2))).t === 'bienvenue', 'au redémarrage : salon connu accepté');
+  // le salon 1 (6 000 octets) n'est pas chargé, mais sa place compte
+  k2.send({ t: 'envoi', id: 1, d: 'c'.repeat(5000) }); ok((await k2.attendre((m) => m.t === 'erreur')).code === 'plein', 'au redémarrage : place du disque comptée');
+  k2.send({ t: 'envoi', id: 2, d: 'c'.repeat(3000) }); ok((await k2.attendre((m) => m.t === 'recu')).s === 2, 'au redémarrage : envoi sous le plafond');
+  [k1, k2].forEach((x) => x.ws.close());
+  await arreter();
+
+  // ---------- Salon vide : sans aucun envoi, il est effacé au déchargement, et il ne compte plus ----------
+  await demarrer({ MAX_SALONS: '1', ESSAI_DECHARGEMENT_MS: '200' }, true);
+  const v1 = await client(); await rejoindre(v1, salonN(7)); v1.ws.close();
+  await pause(50);
+  // une connexion revenue avant le délai l'annule
+  const v2 = await client(); await rejoindre(v2, salonN(7));
+  await pause(400);
+  ok(existsSync(path.join(dir, salonN(7), 'cle')), 'délai annulé par une connexion revenue');
+  v2.ws.close();
+  ok(await jusqua(() => !existsSync(path.join(dir, salonN(7)))), 'salon sans envoi effacé du disque');
+  const v3 = await client(); ok((await rejoindre(v3, salonN(8))).t === 'bienvenue', 'salon effacé : il ne compte plus dans le plafond');
+  v3.ws.close();
+  await arreter();
+
   console.log('relais : OK');
 } finally {
-  if (proc && proc.exitCode === null) await arreter();
-  rmSync(dir, { recursive: true, force: true });
+  if (proc && proc.exitCode === null && proc.signalCode === null) await arreter();
+  for (const x of dossiers) rmSync(x, { recursive: true, force: true });
 }
