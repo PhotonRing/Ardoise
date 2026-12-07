@@ -1,5 +1,5 @@
 // Sujet : collage piégé. Les 17 HTML de la sonde du pentest sont collés dans une ligne de bloc texte, le surtitre de l'en-tête (une
-// ligne riche), un champ riche de plusieurs lignes, une cellule et un champ simple. Le document ne garde que la liste blanche de
+// ligne riche), un titre de section, un champ riche de plusieurs lignes, une cellule et un champ simple. Le document ne garde que la liste blanche de
 // walk ; en édition comme en lecture, la page n'a aucun on*, aucun javascript:, aucun style avec url(), et rien ne s'exécute.
 // Origine : pentest du 2026-12-05 (zz-pentest-collage.mjs), spec robustesse-pentest, ticket 08 (sujet 1).
 import { jusqua } from './outils/attente.mjs';
@@ -8,6 +8,7 @@ import { HTMLS, GUET, SURVOL, DANGERS, HORS_LISTE } from './outils/charges-pente
 const DOC = { title: 'Collage piégé', pages: [{ id: 'p1', title: 'Accueil', blocks: [
   { id: 'hd', type: 'header', title: 'Titre', lede: 'Chapeau' },
   { id: 'tx', type: 'texte', lignes: [{ html: 'ligne' }] },
+  { id: 's2', type: 'h2', html: 'Section' },
   { id: 'nt', type: 'note', html: 'encadré' },
   { id: 'tb', type: 'table', rows: [['Nom', 'Valeur'], ['a', 'b']] },
   { id: 'fa', type: 'facts', items: [{ k: 'Clé', v: 'valeur' }] },
@@ -16,6 +17,7 @@ const DOC = { title: 'Collage piégé', pages: [{ id: 'p1', title: 'Accueil', bl
 const CIBLES = {
   'ligne de bloc texte': '#app .texte .lg',
   'une ligne riche (surtitre de l\'en-tête)': '#app .fld[data-rich]:not([data-ml]):not([data-cell]):not(.texte)',
+  'titre de section': '#app .blk[data-id="s2"] .fld',
   'champ riche de plusieurs lignes': '#app .fld[data-rich][data-ml]:not(.texte)',
   'cellule': '#app .blk[data-id="tb"] .fld[data-cell]',
   'champ simple': '#app .fld:not([data-rich])',
