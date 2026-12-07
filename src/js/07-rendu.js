@@ -167,18 +167,18 @@ function revealBlock(id, blocks) {
 function wrapEdit(b, inner, nHidden, editorUi, nPages) {
   // bloc illisible : seulement le déplacer ou le supprimer (ni réglages, ni Dupliquer, ni menu ⋯, ni insertion dessous) ; une section
   // illisible déjà pliée garde « déplier », sinon ses blocs resteraient cachés
-  var ko = estIllisible(inner), s = ko ? '' : settings(b), fl = foldLevel(b) > 0;
+  var illisible = estIllisible(inner), s = illisible ? '' : settings(b), fl = foldLevel(b) > 0;
   return '<div class="blk' + (editorUi && editorUi.bar != null && b.id === editorUi.bar ? ' bar-on' : '') + (fl && b.folded ? ' folded' : '') + '" data-id="' + b.id + '" data-type="' + esc(b.type) + '"' + (fl ? ' data-fold' : '') + '>' +
-    (fl && !ko ? '<button type="button" class="fold-t" data-act="fold" aria-expanded="' + !b.folded + '" title="' + (b.folded ? 'Déplier' : 'Plier') + ' la section (en édition seulement)">›</button>' : '') +
-    '<div class="blk-gut">' + (ko ? '' : '<button type="button" class="g-add" data-act="add-after" title="Insérer un bloc dessous">+</button>') + '<button type="button" class="g-drag" data-act="drag" title="Glisser pour déplacer">⋮⋮</button></div>' +
+    (fl && !illisible ? '<button type="button" class="fold-t" data-act="fold" aria-expanded="' + !b.folded + '" title="' + (b.folded ? 'Déplier' : 'Plier') + ' la section (en édition seulement)">›</button>' : '') +
+    '<div class="blk-gut">' + (illisible ? '' : '<button type="button" class="g-add" data-act="add-after" title="Insérer un bloc dessous">+</button>') + '<button type="button" class="g-drag" data-act="drag" title="Glisser pour déplacer">⋮⋮</button></div>' +
     '<div class="collant"><div class="blk-bar"><span class="tname">' + esc(libelleType(b.type)) + '</span>' + (s ? '<span class="bsep"></span>' + s : '') + '<span class="bsep"></span>' +
     // une action par ligne : deux tickets qui en ajoutent chacun une fusionnent sans conflit
-    (ko ? '' : act('add-after', '+', 'Insérer un bloc dessous')) +
+    (illisible ? '' : act('add-after', '+', 'Insérer un bloc dessous')) +
     act('up', '↑', 'Monter (Alt+↑)') +
     act('down', '↓', 'Descendre (Alt+↓)') +
-    (ko ? '' : act('dup', '⧉', 'Dupliquer')) +
+    (illisible ? '' : act('dup', '⧉', 'Dupliquer')) +
     (b.type !== 'header' && b.type !== 'footer' && nPages > 1 ? act('deplacer-page', '⇥', 'Déplacer vers la page…') : '') +
-    (ko ? '' : act('menu-bloc', '⋯', 'Plus d’actions')) +
+    (illisible ? '' : act('menu-bloc', '⋯', 'Plus d’actions')) +
     '<button type="button" class="del" data-act="del" title="Supprimer">✕</button></div></div>' + inner +
     (fl && b.folded ? '<button type="button" class="fold-more" data-act="fold">' + (nHidden ? '⋯ ' + nHidden + ' bloc' + (nHidden > 1 ? 's' : '') + ' masqué' + (nHidden > 1 ? 's' : '') : 'Section pliée, sans contenu') + ' · déplier</button>' : '') + '</div>';
 }
