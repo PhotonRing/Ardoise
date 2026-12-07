@@ -366,8 +366,8 @@ function requeteElements(b, x) {
 }
 function requeteNormaliser(nb, b, newer) {
   // vue nombre d'Ardoise 1.7 (pas de cartes enregistrées) : carte équivalente à l'ancien affichage
-  // (cartes d'un autre genre que le tableau vidées d'abord : qDefCard les parcourt)
-  if (!(Array.isArray(b.cards) && b.cards.length)) { nb.cards = []; nb.cards = [qDefCard(nb)]; delete nb.cards[0].id; }   // sans id, comme en 1.23 (qNormFiltres)
+  // (qDefCard reçoit la requête sans ses cartes : il parcourt les cartes, peut-être d'un autre genre que le tableau)
+  if (!(Array.isArray(b.cards) && b.cards.length)) { var carte = qDefCard({ src: nb.src, filtres: nb.filtres }); delete carte.id; nb.cards = [carte]; }   // sans id, comme en 1.23 (qNormFiltres)
   // requête : le miroir des anciens filtres (05-migrations.js) n'est jamais repris en mémoire ; listes de filtres assainies
   if (!newer) { oterAnciensFiltres(nb); qNormFiltres(nb); }
 }
