@@ -659,7 +659,7 @@ function monterCarte(el) {
     onZone: function (z) {
       keepView(b); mapUi.draw = null;
       var nz = { label: '', color: 'accent', shape: z.shape }; if (z.shape === 'circle') { nz.c = z.c; nz.r = z.r; } else nz.pts = z.pts;
-      session.modifier(function () { b.zones.push(nz); });
+      session.modifier(function () { (b.zones || (b.zones = [])).push(nz); });   // liste absente : bloc reçu d'une autre copie
       focusIn('.zn-in[data-b="' + b.id + '"][data-zn="' + (b.zones.length - 1) + '"]');
     },
     onRoute: function (pts) {
@@ -707,7 +707,7 @@ function monterCarte(el) {
 }
 function addMarker(b, lat, lon, label) {
   keepView(b);
-  session.modifier(function () { b.markers.push({ lat: lat, lon: lon, label: label || '', color: 'accent' }); });
+  session.modifier(function () { (b.markers || (b.markers = [])).push({ lat: lat, lon: lon, label: label || '', color: 'accent' }); });
   if (!label) { var inp = $('.mk-in[data-b="' + b.id + '"][data-mk="' + (b.markers.length - 1) + '"][data-p=label]', app); if (inp) inp.focus({ preventScroll: true }); }
 }
 function parseLL(s) {

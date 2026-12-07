@@ -118,3 +118,11 @@ test('types sûrs : corrigerTypes pose la clé sur son parent, au plus profond, 
   egal(a.slice(1).map((x) => x.v), [420, [{ shape: 'circle', c: [1, 2], r: 3 }], false, [], [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']]], 'valeurs posées');
   egal(appels(contexte(), racine()), a, 'même suite d\'appels dans une autre copie');
 });
+
+// réception (ticket 03) : un champ absent reçu n'est pas ajouté ; le rendu d'une carte sans ses listes ne lève pas et ne les ajoute pas
+test('types sûrs : une carte reçue sans markers, zones ni routes se rend sans erreur', () => {
+  const ctx = contexte(), d = ctx.attach({ title: 'Doc', pages: [{ id: 'p1', title: 'Accueil', blocks: [{ id: 'm', type: 'map', height: 300 }] }] });
+  ctx.mode = 'view';
+  for (const view of ['read', 'export', 'edit']) vrai(ctx.renderPage(d, { page: 0, view }).includes('data-mapid="m"'), view + ' : carte rendue');
+  egal(Object.keys(d.pages[0].blocks[0]).sort(), ['height', 'id', 'type'], 'aucune liste ajoutée');
+});

@@ -417,6 +417,59 @@ test('synchro : une modification reçue aux ids conformes ne déclenche aucune c
   egal(a.ctx.doc.pages[0].blocks.map((x) => x.id), ['b1', 'b2', 'b3']);
 });
 
+// ---------- types reçus (robustesse, ticket 03) : corrigés comme à l'ouverture (corrigerTypes), sans champ ajouté ----------
+const blocRecu = (c, id) => c.ctx.doc.pages[0].blocks.filter((x) => x.id === id)[0];
+const envois = (c) => c.ctx.syn.pending.map((op) => [op.o, op.k]);
+test('synchro : une zone sans forme, des rows en texte et une case null reçus sont corrigés chez les deux copies, qui convergent', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'm', type: 'map', zones: [{ label: 'rien' }, { label: 'Tri', pts: [[1, 2], [3, 4], [5, 6]] }] },
+    { id: 't', type: 'table', rows: 'a;b' }, { id: 'c', type: 'check', items: [{ html: 'un', done: false }, null] }); });
+  for (const c of [a, b]) {
+    egal(envois(c), [['s', 'zones'], ['s', 'rows'], ['s', 'items']], 'corrections parties : écritures de la clé parente');
+    egal(pur(blocRecu(c, 'm').zones), [{ label: 'Tri', pts: [[1, 2], [3, 4], [5, 6]] }], 'zone sans forme retirée');
+    egal(pur(blocRecu(c, 't').rows), [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']], 'rows de make()');
+    vrai(c.ctx.synEq(pur(blocRecu(c, 'c').items), [{ html: 'un', done: false }]), 'case null retirée');
+    egal(possible(c.s.historique()), { annuler: false, retablir: false }, 'aucune étape d\'annulation');
+  }
+  echanger(a, b);
+  egal(pur(b.ctx.doc.pages), pur(a.ctx.doc.pages), 'les deux copies convergent');
+  egal(pur(blocRecu(a, 'm').zones).length, 1, 'une seule zone gardée après l\'échange');
+});
+test('synchro : une modification reçue bien typée (carte, tableau, cases, kanban) ne déclenche ni correction ni envoi', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'm', type: 'map', height: 300, zones: [{ shape: 'circle', c: [1, 2], r: 5 }], markers: [{ lat: 1, lon: 2, label: 'P' }] },
+    { id: 't', type: 'table', rows: [['A', 'B'], ['1', '2']] }, { id: 'c', type: 'check', items: [{ html: 'un', done: true }] },
+    { id: 'k', type: 'kanban', cols: [{ id: 'c1', title: 'À faire', cards: [{ id: 'k1', title: 'T', html: '', due: '', who: '' }] }] }); });
+  egal([envois(a), envois(b)], [[], []], 'rien ne repart');
+});
+test('synchro : un champ absent reçu n\'est pas ajouté', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'm', type: 'map', height: 300 }); });
+  for (const c of [a, b]) {
+    egal(envois(c), [], 'rien ne repart');
+    egal(Object.keys(blocRecu(c, 'm')).sort(), ['height', 'id', 'type'], 'ni markers, ni zones, ni routes ajoutés');
+  }
+});
+test('synchro : des colonnes de kanban reçues en texte deviennent [] chez les deux copies, sans identifiant tiré, et convergent', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'k', type: 'kanban', cols: 'x' }); });
+  egal([envois(a), envois(b)], [[['s', 'cols']], [['s', 'cols']]], 'chaque copie corrige');
+  echanger(a, b);
+  egal([pur(blocRecu(a, 'k').cols), pur(blocRecu(b, 'k').cols)], [[], []], 'même valeur, sans uid');
+  egal(pur(b.ctx.doc.pages), pur(a.ctx.doc.pages), 'les deux copies convergent');
+});
+test('synchro : au démarrage, un état enregistré mal typé est corrigé sur place, sans suppression ni insertion', () => {
+  const { ctx } = contexte();
+  const brut = { title: 'Doc', pages: [{ id: 'p1', title: 'Accueil', blocks: [{ id: 'm', type: 'map', zones: [{ label: 'rien' }], height: '420' }, { id: 't', type: 'table', rows: 'x' }] }] };
+  ctx.session.remplacer(JSON.parse(JSON.stringify(brut)), 'demarrage');
+  // état enregistré avant le correctif : le document tel qu'il était, mal typé, que normalize a corrigé
+  const st = ctx.synCreate('A'); ctx.synDiff(st, {}, { ...ctx.synSubset(ctx.doc), pages: brut.pages.map((p) => ({ ...p, blocks: p.blocks.map((x) => ({ ...ctx.synSubset(ctx.doc).pages[0].blocks.find((y) => y.id === x.id), ...x })) })) });
+  ctx.syn = { st, base: ctx.synJSON(st.root), pending: [], patches: [], patchBase: 0, adopt: false, sendT: 0 };
+  ctx.synReprise();
+  egal([...new Set(ctx.syn.pending.map((op) => op.o))], ['s'], 'seulement des écritures de clé');
+  vrai(ctx.synEq(ctx.synJSON(st.root).pages, pur(ctx.doc.pages)), 'état et document identiques');
+});
+
 test('copie 1.26 : un paragraphe reçu est lu comme un bloc texte, même identifiant, sans étape d\'annulation ; la conversion repart', () => {
   const v = ancienneCopie(ANCIEN()), n = nouvelleCopie('N', v);
   const x = n.ctx.doc.pages[0].blocks[1];
