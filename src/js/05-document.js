@@ -40,9 +40,8 @@ function corrigerIds(racine, poser) {
   })(racine, []);
 }
 /* Types sûrs : chaque champ d'un bloc garde le genre de son champ dans make(), recouvert par la forme déclarée du type
-   (T[type].formes : exemple par champ, ou fonction pure (v, défaut) qui rend v corrigé, quel que soit son genre ; formeTableau
-   pour une fonction qui corrige un tableau). Un genre faux reprend la valeur par défaut,
-   un élément de tableau d'un autre genre que son exemple est retiré. Pur et déterministe : ouverture et réception. */
+   (T[type].formes : exemple par champ, ou fonction pure (v, défaut) → v corrigé, de tout genre, voir formeTableau). Un genre faux
+   reprend la valeur par défaut, un élément de tableau d'un autre genre que son exemple est retiré. Pur : ouverture et réception. */
 function genreDe(v) {
   if (v == null) return null;
   if (Array.isArray(v)) return 'tableau';

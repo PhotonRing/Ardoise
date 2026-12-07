@@ -21,9 +21,8 @@ function copierPourOffice(b) {
   }, function () { refus(); return false; });
 }
 /* Images des blocs pour l'export Office, enfants des groupes compris : { images: { idBloc: { src, mime, l, h } }, formules (imagesFormules), horsLigne }.
-   Une carte au montage impossible (bloc illisible) a l'image { omis: true } : ses éléments neutres sont vides.
    o.png : une image ni PNG ni JPEG (WebP, GIF, SVG…) est redessinée en PNG (le .docx ne prend que ces deux formats) ;
-   o.cartes : cartes et chronologies dessinées en PNG, l'une après l'autre (un seul montage hors écran à la fois). */
+   o.cartes : cartes et chronologies dessinées en PNG, l'une après l'autre ; carte au montage impossible : { omis: true }. */
 function imagesOffice(blocs, o) {
   o = o || {}; var images = {}, horsLigne = false, suite = Promise.resolve();
   tousBlocs(blocs).forEach(function (b) {
