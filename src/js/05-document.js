@@ -40,7 +40,8 @@ function corrigerIds(racine, poser) {
   })(racine, []);
 }
 /* Types sûrs : chaque champ d'un bloc garde le genre de son champ dans make(), recouvert par la forme déclarée du type
-   (T[type].formes : exemple par champ, ou fonction pure qui corrige un tableau). Un genre faux reprend la valeur par défaut,
+   (T[type].formes : exemple par champ, ou fonction pure (v, défaut) qui rend v corrigé, quel que soit son genre ; formeTableau
+   pour une fonction qui corrige un tableau). Un genre faux reprend la valeur par défaut,
    un élément de tableau d'un autre genre que son exemple est retiré. Pur et déterministe : ouverture et réception. */
 function genreDe(v) {
   if (v == null) return null;
@@ -50,11 +51,15 @@ function genreDe(v) {
 }
 // nombre fini, ou texte lisible comme nombre fini ("420" → 420) ; sinon null
 function nombreLisible(v) { var n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? +v : NaN; return isFinite(n) ? n : null; }
+// texte gardé, nombre fini en son texte (4 → '4'), sinon '' : forme d'un champ texte qui accepte un nombre (cellule, titre de carte)
+function texteSur(v) { return typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : ''; }
 function cloneJSON(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+// forme d'un champ tableau corrigé par f(tableau) ; un autre genre reprend la valeur par défaut
+function formeTableau(f) { return function (v, defaut) { return Array.isArray(v) ? f(v) : cloneJSON(defaut); }; }
 function videDe(ex) { return Array.isArray(ex) || typeof ex === 'function' ? [] : genreDe(ex) === 'objet' ? {} : ex; }
 // valeur corrigée de v d'après l'exemple ex (defaut : valeur d'un genre faux) ; la même référence si rien ne change, sans toucher v
 function corrigerSelon(v, ex, defaut) {
-  if (typeof ex === 'function') return Array.isArray(v) ? ex(v) : cloneJSON(defaut);
+  if (typeof ex === 'function') return ex(v, defaut);
   var g = genreDe(ex);
   if (genreDe(v) !== g) return g === 'nombre' && nombreLisible(v) != null ? nombreLisible(v) : cloneJSON(defaut);
   if (g === 'objet') {

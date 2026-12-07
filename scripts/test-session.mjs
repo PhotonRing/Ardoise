@@ -442,6 +442,18 @@ test('synchro : une modification reçue bien typée (carte, tableau, cases, kanb
     { id: 'k', type: 'kanban', cols: [{ id: 'c1', title: 'À faire', cards: [{ id: 'k1', title: 'T', html: '', due: '', who: '' }] }] }); });
   egal([envois(a), envois(b)], [[], []], 'rien ne repart');
 });
+test('synchro : des pays (choro) de carte reçus d\'un autre genre que l\'objet deviennent null chez les deux copies, qui convergent', () => {
+  const { a, b, envoyer } = avecPirate();
+  envoyer((j) => { j.pages[0].blocks.push({ id: 'm1', type: 'map', choro: 'x' }, { id: 'm2', type: 'map', choro: 7 }, { id: 'm3', type: 'map', choro: [1] },
+    { id: 'm4', type: 'map', choro: { pal: 'bleu', data: {} } }); });
+  for (const c of [a, b]) {
+    egal(envois(c), [['s', 'choro'], ['s', 'choro'], ['s', 'choro']], 'chaque copie corrige les trois cartes');
+    egal(['m1', 'm2', 'm3'].map((id) => blocRecu(c, id).choro), [null, null, null], 'pays d\'un autre genre retirés');
+    vrai(c.ctx.synEq(pur(blocRecu(c, 'm4').choro), { pal: 'bleu', data: {} }), 'objet gardé');
+  }
+  echanger(a, b);
+  egal(pur(b.ctx.doc.pages), pur(a.ctx.doc.pages), 'les deux copies convergent');
+});
 test('synchro : un champ absent reçu n\'est pas ajouté', () => {
   const { a, b, envoyer } = avecPirate();
   envoyer((j) => { j.pages[0].blocks.push({ id: 'm', type: 'map', height: 300 }); });

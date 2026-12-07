@@ -180,12 +180,12 @@ function tableauLignesSures(rows) {
   var change = false, out = [];
   rows.forEach(function (l) {
     if (!Array.isArray(l)) { change = true; return; }
-    var c = l.map(function (x) { return typeof x === 'string' ? x : typeof x === 'number' && isFinite(x) ? String(x) : ''; });
+    var c = l.map(texteSur);
     if (c.some(function (x, i) { return x !== l[i]; })) { change = true; out.push(c); } else out.push(l);
   });
   return change ? out : rows;
 }
-T.table = { label: 'Tableau', ic: '▥', desc: 'Tableau avec ligne d’en-tête', kw: 'tableau table', make: function () { return { rows: [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']] }; }, sans: ['normaliser'], formes: { rows: tableauLignesSures },
+T.table = { label: 'Tableau', ic: '▥', desc: 'Tableau avec ligne d’en-tête', kw: 'tableau table', make: function () { return { rows: [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']] }; }, sans: ['normaliser'], formes: { rows: formeTableau(tableauLignesSures) },
   rendu: function (b, x) {
     // tableau sans ligne (permis : Copier pour Office et le .docx n'en écrivent rien) : en-tête vide
     var f = x.f, rows = b.rows;

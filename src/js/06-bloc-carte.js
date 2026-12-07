@@ -261,7 +261,6 @@ function carteNormaliser(nb, b, newer) {
   if (newer) return;
   if (['vector', 'plan', 'sat'].indexOf(nb.bg) < 0) nb.bg = 'vector';
   couleursAdmises(nb.markers); couleursAdmises(nb.zones); couleursAdmises(nb.routes);
-  if (nb.choro != null && genreDe(nb.choro) !== 'objet') nb.choro = null;   // pays d'un autre genre que l'objet : carte sans pays
 }
 function chronologieNormaliser(nb, b, newer) {
   if (newer) return;
@@ -284,6 +283,8 @@ function carteCouples(pts) {
   (Array.isArray(pts) ? pts : []).forEach(function (p, i) { var c = carteCouple(p); if (c !== p) change = true; if (c) { out.push(c); rangs.push(i); } });
   return { pts: change ? out : pts, rangs: rangs };
 }
+// pays (choro) d'un autre genre que l'objet : carte sans pays (null)
+function carteChoroSur(v) { return v == null || genreDe(v) === 'objet' ? v : null; }
 function carteCopie(x) { var o = {}; for (var k in x) o[k] = x[k]; return o; }
 function carteGarder(arr, garder) {
   var change = false, out = [];
@@ -331,7 +332,7 @@ function carteGarderItineraires(arr) {
   });
 }
 T.map = { label: 'Carte', ic: '◎', desc: 'Points, zones, cercles, itinéraires · hors ligne ou plan / satellite', kw: 'carte map geo port ville zone cercle itineraire route trajet distance localisation monde', make: function () { return { height: 420, bg: 'vector', view: { lat: 30, lon: 10, z: 1.6 }, markers: [], zones: [], routes: [], list: true, cities: true, lock: false, hideBg: false }; }, sans: ['office', 'libelle'],
-  formes: { markers: carteGarderPoints, zones: carteGarderZones, routes: carteGarderItineraires },
+  formes: { markers: formeTableau(carteGarderPoints), zones: formeTableau(carteGarderZones), routes: formeTableau(carteGarderItineraires), choro: carteChoroSur },
   rendu: carteRendu, normaliser: carteNormaliser, reglages: carteReglages, elements: carteElements,
   saisie: { input: carteSaisieFrappe, change: carteSaisieChangement, keydown: carteSaisieTouche, focusout: carteSaisieSortie } };
 T.timeline = { label: 'Chronologie', ic: '⟿', desc: 'Événements datés, verticale ou horizontale', kw: 'timeline chronologie frise evenements dates historique deroule',

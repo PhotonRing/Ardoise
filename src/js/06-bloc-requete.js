@@ -442,5 +442,5 @@ T.query = { label: 'Requête', ic: '⌕', desc: 'Fiches de faits, lignes de tabl
   rendu: requeteRendu, elements: requeteElements, office: requeteOffice, normaliser: requeteNormaliser, libelle: requeteLibelle };
 T.kanban = { label: 'Kanban', ic: '▥', desc: 'Colonnes de cartes à déplacer (échéance et responsable facultatifs)', kw: 'kanban tableau taches suivi colonnes cartes trello projet',
     make: function () { return { cols: [{ id: uid(), title: 'À faire', cards: [] }, { id: uid(), title: 'En cours', cards: [] }, { id: uid(), title: 'Fait', cards: [] }] }; }, sans: ['reglages'],
-  formes: { cols: [{ title: '', cards: [{ title: '', html: '', due: '', who: '' }] }] },   // cartes : forme de kbNewCard, sans id
+  formes: { cols: [{ title: '', cards: [{ title: texteSur, html: '', due: '', who: '' }] }] },   // cartes : forme de kbNewCard, sans id ; titre en nombre : son texte
   rendu: kanbanRendu, elements: kanbanElements, office: kanbanOffice, normaliser: kanbanNormaliser, libelle: kanbanLibelle, saisie: kanbanSaisie };

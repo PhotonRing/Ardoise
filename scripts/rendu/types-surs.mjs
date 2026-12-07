@@ -74,7 +74,7 @@ test('types sûrs : requête et kanban, cartes, filtres, colonnes, cartes de col
   const q = b('q');
   egal([q.title, q.filtres, q.colonnes, q.champs], ['', undefined, {}, {}], 'requête : champs simples, filtres, colonnes et champs');
   egal(pur(q.cards), [{ id: 'n1', label: '', total: 'all' }, { id: 'n2', label: '', total: 'none', filtres: [{ id: 'f1', prop: 'state', vals: ['done', ''] }] }], 'cartes de nombre et leurs filtres');
-  egal(pur(b('k').cols), [{ id: 'c1', title: '4', cards: [{ id: 'k1', title: '', html: 'h', due: '', who: 'Moi' }] }, { id: 'c2', title: 'B', cards: [] }], 'kanban (titre de colonne en texte : kanbanNormaliser)');
+  egal(pur(b('k').cols), [{ id: 'c1', title: '4', cards: [{ id: 'k1', title: '9', html: 'h', due: '', who: 'Moi' }] }, { id: 'c2', title: 'B', cards: [] }], 'kanban (titre de colonne en texte : kanbanNormaliser ; titre de carte en nombre : son texte)');
   egal(pur(b('k2').cols), [], 'colonnes en texte : aucune');
   rendSansErreur(ctx, d);
 });
@@ -117,6 +117,12 @@ test('types sûrs : corrigerTypes pose la clé sur son parent, au plus profond, 
   vrai(a.every((x) => x.objet), 'toujours un objet parent');
   egal(a.slice(1).map((x) => x.v), [420, [{ shape: 'circle', c: [1, 2], r: 3 }], false, [], [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']]], 'valeurs posées');
   egal(appels(contexte(), racine()), a, 'même suite d\'appels dans une autre copie');
+});
+
+test('types sûrs : corrigerTypes pose null pour des pays (choro) de carte d\'un autre genre que l\'objet', () => {
+  const racine = { pages: [{ id: 'p1', blocks: [{ id: 'm1', type: 'map', choro: 'x' }, { id: 'm2', type: 'map', choro: 4 }, { id: 'm3', type: 'map', choro: [] },
+    { id: 'm4', type: 'map', choro: { pal: 'bleu' } }, { id: 'm5', type: 'map', choro: null }] }] };
+  egal(appels(contexte(), racine).map((x) => [x.chemin.join('.'), x.k, x.v]), [['pages.0.blocks.0', 'choro', null], ['pages.0.blocks.1', 'choro', null], ['pages.0.blocks.2', 'choro', null]], 'texte, nombre et tableau : null ; objet et null gardés');
 });
 
 // réception (ticket 03) : un champ absent reçu n'est pas ajouté ; le rendu d'une carte sans ses listes ne lève pas et ne les ajoute pas
