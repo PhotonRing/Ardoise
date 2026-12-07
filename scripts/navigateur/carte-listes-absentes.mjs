@@ -9,7 +9,7 @@ const basculer = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e'
 const BLOC = `JSON.parse(JSON.stringify(window.ardoise.doc.pages[0].blocks.find((x) => x.id === 'm')))`;
 
 export const nom = 'carte reçue sans ses listes';
-export default async function ({ ecran, charger, evalue, cdp, attendre, visibles, mesure, echec }) {
+export default async function ({ ecran, charger, evalue, cdp, visibles, mesure, echec }) {
   const touche = async (key, code) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: { Enter: 13 }[key], ...(key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); };
   const cliquerA = async (p) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }); };
   const centre = (sel) => evalue(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -33,7 +33,7 @@ export default async function ({ ecran, charger, evalue, cdp, attendre, visibles
   const q = await centre('.map-q[data-b="m"]');
   await cliquerA(q);
   await cdp('Input.insertText', { text: '48.38, -4.47' });
-  await jusqua(evalue, `!document.querySelector('.blk[data-id="m"] .map-res').hidden`);
+  await jusqua(evalue, `!!document.querySelector('.blk[data-id="m"] .map-res .mi')`);   // résultat proposé
   await touche('Enter', 'Enter');
   const point = await jusqua(evalue, `(${BLOC}.markers || []).length === 1`);
   mesure();
@@ -45,7 +45,7 @@ export default async function ({ ecran, charger, evalue, cdp, attendre, visibles
   await cliquerA(await centre('.blk[data-id="m"] [data-act="map-draw"][data-kind="circle"]'));
   await jusqua(evalue, `document.querySelector('.blk[data-id="m"] [data-act="map-draw"][data-kind="circle"]').getAttribute('aria-pressed') === 'true'`);
   const c = await centre('.blk[data-id="m"] .map canvas');
-  await cliquerA(c); await attendre(60);
+  await cliquerA(c);
   await cliquerA({ x: c.x + 60, y: c.y });
   const cercle = await jusqua(evalue, `(${BLOC}.zones || []).length === 1`);
   mesure();
