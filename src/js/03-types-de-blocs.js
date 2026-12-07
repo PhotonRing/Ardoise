@@ -12,6 +12,7 @@ var ORDER = ['texte', 'h2', 'h3', 'step', 'summary', 'query', 'kanban', 'header'
 var HORS_GROUPE = { header: 1, footer: 1, h2: 1, h3: 1, step: 1, group: 1 };
 // facette d'un type (rendu, reglages, elements, office, normaliser, libelle) : la fonction inscrite, sinon null (type inconnu, facette
 // absente) ; seul accès des points d'entrée communs à l'inscription. Une facette facultative absente est déclarée dans sans: [...]
+// formes (objet facultatif, sans facette) : exemple ou fonction pure par champ, pour les types sûrs (corrigerTypes, 05-document.js)
 function facette(type, nom) { var t = T[type]; return t && typeof t[nom] === 'function' ? t[nom] : null; }
 // facette saisie (objet facultatif, 12-saisie.js) : gestionnaire evt (input, change, keydown, scroll, focusout, champ) du type, sinon
 // null ; appelé (el, b, e), il rend vrai s'il a traité l'évènement (champ : après la mise à jour du modèle d'un .fld, rendu ignoré)
