@@ -287,7 +287,6 @@ function carteCouples(pts) {
 }
 // pays (choro) d'un autre genre que l'objet : carte sans pays (null)
 function carteChoroSur(v) { return v == null || genreDe(v) === 'objet' ? v : null; }
-function carteCopie(x) { var o = {}; for (var k in x) o[k] = x[k]; return o; }
 function carteGarder(arr, garder) {
   var change = false, out = [];
   arr.forEach(function (x) { var g = genreDe(x) === 'objet' ? garder(corrigerSelon(x, CARTE_ELEMENT, CARTE_ELEMENT)) : null; if (g !== x) change = true; if (g) out.push(g); });
@@ -298,7 +297,7 @@ function carteGarderPoints(arr) {
     var lat = nombreLisible(m.lat), lon = nombreLisible(m.lon);
     if (lat == null || lon == null) return null;
     if (lat === m.lat && lon === m.lon) return m;
-    m = carteCopie(m); m.lat = lat; m.lon = lon; return m;
+    m = copieSuperficielle(m); m.lat = lat; m.lon = lon; return m;
   });
 }
 // cercle : centre et rayon strictement positif ; sinon polygone d'au moins 3 couples
@@ -308,12 +307,12 @@ function carteGarderZones(arr) {
       var c = carteCouple(z.c), r = nombreLisible(z.r);
       if (!c || r == null || r <= 0) return null;
       if (c === z.c && r === z.r) return z;
-      z = carteCopie(z); z.c = c; z.r = r; return z;
+      z = copieSuperficielle(z); z.c = c; z.r = r; return z;
     }
     var cp = carteCouples(z.pts);
     if (cp.pts.length < 3) return null;
     if (cp.pts === z.pts) return z;
-    z = carteCopie(z); z.pts = cp.pts; return z;
+    z = copieSuperficielle(z); z.pts = cp.pts; return z;
   });
 }
 // itinéraire d'au moins 2 couples ; noms et positions d'étiquette des couples retirés partent avec eux, un nom non texte devient vide
@@ -322,7 +321,7 @@ function carteGarderItineraires(arr) {
     var cp = carteCouples(r.pts), o = r;
     if (cp.pts.length < 2) return null;
     var auRang = function (l) { return cp.pts === r.pts ? l : cp.rangs.map(function (i) { return l[i]; }); };
-    var copie = function () { if (o === r) o = carteCopie(r); return o; };
+    var copie = function () { if (o === r) o = copieSuperficielle(r); return o; };
     if (cp.pts !== r.pts) copie().pts = cp.pts;
     if ('names' in r) {
       var nm = Array.isArray(r.names) ? auRang(r.names) : cp.pts.map(function () { return ''; });

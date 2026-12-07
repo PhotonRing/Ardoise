@@ -53,22 +53,26 @@ function genreDe(v) {
 function nombreLisible(v) { var n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? +v : NaN; return isFinite(n) ? n : null; }
 // texte gardé, nombre fini en son texte (4 → '4'), sinon '' : forme d'un champ texte qui accepte un nombre (cellule, titre de carte)
 function texteSur(v) { return typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : ''; }
-function cloneJSON(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+function copieJSON(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+// copie superficielle d'un objet (ses champs propres et hérités énumérables, comme for…in)
+function copieSuperficielle(o) { var c = {}; for (var k in o) c[k] = o[k]; return c; }
+// o a-t-il le champ propre k (pas celui d'Object.prototype : "constructor", "__proto__"…) ?
+function possede(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 // forme d'un champ tableau corrigé par f(tableau) ; un autre genre reprend la valeur par défaut
-function formeTableau(f) { return function (v, defaut) { return Array.isArray(v) ? f(v) : cloneJSON(defaut); }; }
+function formeTableau(f) { return function (v, defaut) { return Array.isArray(v) ? f(v) : copieJSON(defaut); }; }
 function videDe(ex) { return Array.isArray(ex) || typeof ex === 'function' ? [] : genreDe(ex) === 'objet' ? {} : ex; }
 // valeur corrigée de v d'après l'exemple ex (defaut : valeur d'un genre faux) ; la même référence si rien ne change, sans toucher v
 function corrigerSelon(v, ex, defaut) {
   if (typeof ex === 'function') return ex(v, defaut);
   var g = genreDe(ex);
-  if (genreDe(v) !== g) return g === 'nombre' && nombreLisible(v) != null ? nombreLisible(v) : cloneJSON(defaut);
+  if (genreDe(v) !== g) return g === 'nombre' && nombreLisible(v) != null ? nombreLisible(v) : copieJSON(defaut);
   if (g === 'objet') {
     var out = v;
     Object.keys(ex).forEach(function (k) {
-      if (k === 'id' || !Object.prototype.hasOwnProperty.call(v, k)) return;
+      if (k === 'id' || !possede(v, k)) return;
       var c = corrigerSelon(v[k], ex[k], videDe(ex[k]));
       if (c === v[k]) return;
-      if (out === v) { out = {}; for (var kk in v) out[kk] = v[kk]; }
+      if (out === v) out = copieSuperficielle(v);
       out[k] = c;
     });
     return out;
@@ -91,7 +95,7 @@ function exempleDe(type) {
 }
 function defautDe(type, k, ex) {
   var m = T[type].make();
-  if (!Object.prototype.hasOwnProperty.call(m, k)) return videDe(ex[k]);
+  if (!possede(m, k)) return videDe(ex[k]);
   return Array.isArray(m[k]) && m[k].some(function (e) { return e && e.id != null; }) ? [] : m[k];
 }
 /* poser(objet, clé, valeur neuve, chemin) pour chaque champ présent et mal typé des blocs de racine.pages (enfants des groupes
@@ -102,7 +106,7 @@ function corrigerTypes(racine, poser) {
     var v = o[k], g = genreDe(v);
     if (c === v) return;
     if (typeof ex !== 'function' && g === 'objet' && genreDe(c) === 'objet') {
-      Object.keys(ex).forEach(function (sk) { if (sk !== 'id' && Object.prototype.hasOwnProperty.call(v, sk)) descendre(v, sk, c[sk], ex[sk], chemin.concat([k])); });
+      Object.keys(ex).forEach(function (sk) { if (sk !== 'id' && possede(v, sk)) descendre(v, sk, c[sk], ex[sk], chemin.concat([k])); });
       return;
     }
     var e = Array.isArray(ex) && ex[0];
@@ -111,7 +115,7 @@ function corrigerTypes(racine, poser) {
       return;
     }
     if (Array.isArray(o)) throw new Error('types sûrs : correction hors d\'un objet (' + chemin.join('.') + ')');
-    poser(o, k, cloneJSON(c), chemin);
+    poser(o, k, copieJSON(c), chemin);
   };
   var liste = function (parent, chemin) {
     var l = parent.blocks; if (!Array.isArray(l)) return;
@@ -122,7 +126,7 @@ function corrigerTypes(racine, poser) {
       if (!T[b.type]) return;
       var ex = exempleDe(b.type);
       Object.keys(ex).forEach(function (k) {
-        if (k === 'id' || k === 'type' || !Object.prototype.hasOwnProperty.call(b, k)) return;
+        if (k === 'id' || k === 'type' || !possede(b, k)) return;
         descendre(b, k, corrigerSelon(b[k], ex[k], defautDe(b.type, k, ex)), ex[k], cb);
       });
       if (b.type === 'group') liste(b, cb);

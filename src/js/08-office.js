@@ -31,7 +31,7 @@ function officeVariables(d) {
 }
 
 // image d'une formule préparée par imagesFormules (22-copier-office.js) : formules[mode][source], ou null (texte $source$)
-function officeImageFormule(formules, mode, source) { return (formules && formules[mode] && Object.prototype.hasOwnProperty.call(formules[mode], source) && formules[mode][source]) || null; }
+function officeImageFormule(formules, mode, source) { return (formules && formules[mode] && possede(formules[mode], source) && formules[mode][source]) || null; }
 /* Texte enrichi assaini → segments { texte, gras, italique, souligne, barre, code, lien, interne, couleur, surlignage, pastille,
    formule (source), image (de la formule, prise dans formules.ligne) } ou { saut } */
 var OFFICE_BALISE = /<(\/?)([a-z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)/gi;
