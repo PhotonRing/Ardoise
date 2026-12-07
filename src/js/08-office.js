@@ -117,7 +117,8 @@ function officeBloc(b, d, opts) {
   // contexte x des éléments neutres ; la facette elements du type est le seul aiguillage (type inconnu : aucun élément)
   var el = facette(b.type, 'elements');
   x.txt = txt; x.para = para; x.gras = gras; x.cases = cases; x.image = image;
-  return el ? el(b, x) : [];
+  // bloc illisible : des éléments qui lèvent sont omis (Copier pour Office, export Word)
+  try { return el ? el(b, x) : []; } catch (err) { signalerIllisible(b, err); return []; }
 }
 // blocs d'une page (ou un seul bloc) → éléments neutres, dans l'ordre ; les enfants d'un groupe suivent par le groupe
 function officeBlocs(blocs, d, opts) { return (blocs || []).reduce(function (a, b) { return a.concat(officeBloc(b, d, opts)); }, []); }
@@ -237,7 +238,7 @@ function officeHtmlContenu(b, d, opts) {
   // chronologie, office déclarée absente ; type inconnu) : ses éléments neutres
   var office = facette(b.type, 'office');
   if (!office) return officeHtmlElements(officeBloc(b, d, opts), d);
-  return office(b, officeContexteHtml(d, opts));
+  try { return office(b, officeContexteHtml(d, opts)); } catch (err) { signalerIllisible(b, err); return ''; }   // bloc illisible : omis
 }
 // éléments neutres de la carte et de la chronologie → HTML : paragraphe, liste à puces, image fournie
 function officeHtmlElements(elts, d) {
