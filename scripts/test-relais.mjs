@@ -190,6 +190,15 @@ try {
   k2.send({ t: 'envoi', id: 2, d: 'c'.repeat(3000) }); ok((await k2.attendre((m) => m.t === 'recu')).s === 2, 'au redémarrage : envoi sous le plafond');
   [k1, k2].forEach((x) => x.ws.close());
   await arreter();
+  // plafond abaissé sous la place déjà prise : un instantané qui réduit la place passe encore, même au-delà du plafond
+  await demarrer({ MAX_TOTAL: '0.002' }); // 2 097 octets, pour environ 9 000 sur le disque
+  const k3 = await client(); await rejoindre(k3, salonN(1));
+  k3.send({ t: 'instantane', jusqua: 2, d: 'r'.repeat(1000) });
+  await pause(100);
+  const k4 = await client(); const wk4 = await rejoindre(k4, salonN(1));
+  ok(wk4.snap?.s === 2 && wk4.snap.d.length === 1000, 'relais au-delà du plafond : instantané qui réduit accepté');
+  [k3, k4].forEach((x) => x.ws.close());
+  await arreter();
 
   // ---------- Salon vide : sans aucun envoi, il est effacé au déchargement, et il ne compte plus ----------
   await demarrer({ MAX_SALONS: '1', ESSAI_DECHARGEMENT_MS: '200' }, true);
