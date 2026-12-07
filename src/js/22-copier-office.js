@@ -21,6 +21,7 @@ function copierPourOffice(b) {
   }, function () { refus(); return false; });
 }
 /* Images des blocs pour l'export Office, enfants des groupes compris : { images: { idBloc: { src, mime, l, h } }, formules (imagesFormules), horsLigne }.
+   Une carte au montage impossible (bloc illisible) a l'image { omis: true } : ses éléments neutres sont vides.
    o.png : une image ni PNG ni JPEG (WebP, GIF, SVG…) est redessinée en PNG (le .docx ne prend que ces deux formats) ;
    o.cartes : cartes et chronologies dessinées en PNG, l'une après l'autre (un seul montage hors écran à la fois). */
 function imagesOffice(blocs, o) {
@@ -31,7 +32,7 @@ function imagesOffice(blocs, o) {
       return imageDeBloc(b).then(function (r) {
         horsLigne = horsLigne || r.horsLigne;
         return enDataUrl(r.blob).then(function (src) { images[b.id] = { src: src, mime: 'image/png', l: r.l, h: r.h }; });
-      }, function () { /* dessin impossible : équivalent texte */ });
+      }, function (e) { if (e && e.illisible) images[b.id] = { omis: true }; /* sinon dessin impossible : équivalent texte */ });
     });
   });
   return suite.then(function () { return imagesFormules(officeBlocs(blocs, doc, { page: doc.cur })); })
@@ -137,7 +138,8 @@ function imageDeBloc(b) {
     if (bg !== 'vector' && !(cv && canvasLisible(cv))) { bg = 'vector'; horsLigne = true; }
     if (aff && aff.clientWidth) view = { lat: view.lat, lon: view.lon, z: view.z + Math.log(OFFICE_LARGEUR / aff.clientWidth) / Math.LN2 };
     if (!MapKit) MapKit = ardoiseMapKit();
-    inst = MapKit.mount(el, { view: view, bg: bg, markers: b.markers, zones: b.zones, routes: b.routes || [], choro: chView(b, doc), cities: b.cities !== false, countries: b.countries !== false, key: doc.mapKey }, { locked: true, hideBg: true, dpr: 2 });
+    try { inst = MapKit.mount(el, { view: view, bg: bg, markers: b.markers, zones: b.zones, routes: b.routes || [], choro: chView(b, doc), cities: b.cities !== false, countries: b.countries !== false, key: doc.mapKey }, { locked: true, hideBg: true, dpr: 2 }); }
+    catch (err) { signalerIllisible(b, err); var e = new Error('carte illisible'); e.illisible = true; throw e; }   // montage impossible : bloc illisible
     return deuxImages();
   });
   var fin = function () { if (inst) inst.destroy(); c.remove(); };

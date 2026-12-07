@@ -123,9 +123,11 @@ function carteReglages(b) {
 function chronologieReglages(b) {
   return '<select data-act="set" data-prop="orient" title="Orientation">' + opt('v', b.orient || 'v', 'Verticale') + opt('h', b.orient || 'v', 'Horizontale (45°)') + '</select>' + (b.orient === 'h' ? '<select data-act="set" data-prop="segPos" title="Position des libellés de liens">' + opt('above', b.segPos || 'above', 'Libellés au-dessus') + opt('below', b.segPos || 'above', 'Libellés en dessous') + '</select>' + tog('noCards', !b.noCards, 'Fiches', 'Afficher les fiches de description sous la frise') : '') + act('tl-add', '+ événement', 'Ajouter un événement à la fin');
 }
-// éléments neutres : l'image préparée (opts.images) si elle existe, sinon le titre « Carte » et la liste des éléments
+// éléments neutres : l'image préparée (opts.images) si elle existe, sinon le titre « Carte » et la liste des éléments ;
+// aucun pour une carte au montage impossible (bloc illisible : image { omis: true }, imagesOffice)
 function carteElements(b, x) {
   var images = x.images, image = x.image, txt = x.txt, para = x.para, out = [];
+  if (images[b.id] && images[b.id].omis) return out;
   if (images[b.id]) { out.push(image(images[b.id], 'Carte')); return out; }
   var pts = (b.markers || []).map(function (m, i) { return { niveau: 0, segs: [txt(m.label || 'Point ' + (i + 1)), txt(' (' + (+m.lat).toFixed(4) + ', ' + (+m.lon).toFixed(4) + ')', { couleur: OFFICE_CLAIR.muted })] }; })
     .concat((b.zones || []).map(function (z, i) { return { niveau: 0, segs: [txt(z.label || 'Zone ' + (i + 1))] }; }))
