@@ -54,7 +54,8 @@ function appliquerImportMarkdown(r) {
   var ni = r.imagesManquantes;
   toast(nb + (nb > 1 ? ' blocs importés' : ' bloc importé') + (ni ? ' · ' + ni + (ni > 1 ? ' images à remettre' : ' image à remettre') : ''), ni ? 6000 : 2600);
 }
-function assainirMd(h) { return paintPills(sanitize(h), doc); }
+// pastilles inscrites au registre dans l'étape de l'import ; leur couleur (pa-N) est posée au rendu, jamais enregistrée
+function assainirMd(h) { var s = sanitize(h); paintPills(s, doc); return s; }
 function blocAssaini(b) {
   var o = {};
   for (var k in b) if (k !== 'type') o[k] = b[k];
