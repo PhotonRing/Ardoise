@@ -55,7 +55,7 @@ test('listes fermées : la normalisation ramène orientation, position des libel
 
 test('listes fermées : la normalisation ramène le fond et les couleurs d’une carte', () => {
   const [m, ok] = normalise([
-    { id: 'm', type: 'map', bg: PIEGE, markers: [{ lat: 1, lon: 2, color: PIEGE }], zones: [{ shape: 'circle', lat: 1, lon: 2, r: 1000, color: PIEGE }], routes: [{ pts: [[1, 2], [3, 4]], names: ['', ''], color: PIEGE }] },
+    { id: 'm', type: 'map', bg: PIEGE, markers: [{ lat: 1, lon: 2, color: PIEGE }], zones: [{ shape: 'circle', c: [1, 2], r: 1000, color: PIEGE }], routes: [{ pts: [[1, 2], [3, 4]], names: ['', ''], color: PIEGE }] },
     { id: 'ok', type: 'map', bg: 'sat', markers: [{ lat: 1, lon: 2, color: 'info' }] },
   ]);
   egal([m.bg, m.markers[0].color, m.zones[0].color, m.routes[0].color], ['vector', 'accent', 'accent', 'accent']);
