@@ -37,8 +37,10 @@ const ID = /^[A-Za-z0-9_-]{16,64}$/;
 const connus = new Map();
 let total = 0;
 function retailler(id, taille) { total += taille - (connus.get(id) || 0); connus.set(id, taille); }
+// salon effacé : sa place sort du total
+function oublier(id) { retailler(id, 0); connus.delete(id); }
 // au démarrage, sans lire les journaux : la taille des fichiers, un peu plus grande que celle des données (enveloppe JSON)
-function compter() {
+function compterPlace() {
   for (const id of fs.readdirSync(DONNEES)) {
     const dir = path.join(DONNEES, id);
     if (!ID.test(id) || !fs.existsSync(path.join(dir, 'cle'))) continue;
@@ -68,13 +70,13 @@ function salon(id) {
   return s;
 }
 // un salon sans connexion sort de la mémoire après le délai ; sans aucun envoi (fichier cle seul), il est effacé
-function planifier(s) {
+function planifierDechargement(s) {
   if (s.connexions.size) return;
   clearTimeout(s.minuterie);
   s.minuterie = setTimeout(() => {
     if (s.connexions.size || salons.get(s.id) !== s) return;
     salons.delete(s.id);
-    if (s.seq === 0) { fs.rmSync(s.dir, { recursive: true, force: true }); total -= connus.get(s.id) || 0; connus.delete(s.id); }
+    if (s.seq === 0) { fs.rmSync(s.dir, { recursive: true, force: true }); oublier(s.id); }
   }, DELAI_DECHARGEMENT);
 }
 function ecrire(s, nom, contenu, ajout) {
@@ -95,6 +97,8 @@ function connexion(sock) {
   const c = { sock, id: crypto.randomBytes(6).toString('base64url'), salon: null, pres: null, tampon: Buffer.alloc(0), morceaux: [], cumul: 0, vivant: true };
   c.envoyer = (o) => { if (!sock.destroyed) sock.write(trame(1, Buffer.from(JSON.stringify(o)))); };
   c.fermer = (code = 1000) => { if (!sock.destroyed) { const b = Buffer.alloc(2); b.writeUInt16BE(code); sock.write(trame(8, b)); sock.end(); } };
+  // message (trame seule ou cumul des fragments) au-delà de MAX_MESSAGE : erreur, puis fermeture 1009
+  c.tropGros = () => { c.morceaux = []; c.envoyer({ t: 'erreur', code: 'trop-gros', msg: 'Envoi trop volumineux pour ce relais' }); c.fermer(1009); };
   sock.on('data', (d) => {
     c.tampon = Buffer.concat([c.tampon, d]);
     for (;;) {
@@ -102,7 +106,7 @@ function connexion(sock) {
       const fin = b[0] & 0x80, op = b[0] & 15, masque = b[1] & 0x80; let n = b[1] & 127, o = 2;
       if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); o = 4; }
       else if (n === 127) { if (b.length < 10) return; n = Number(b.readBigUInt64BE(2)); o = 10; }
-      if (n > MAX_MESSAGE) { c.envoyer({ t: 'erreur', code: 'trop-gros', msg: 'Envoi trop volumineux pour ce relais' }); return c.fermer(1009); }
+      if (n > MAX_MESSAGE) return c.tropGros();
       if (!masque) return c.fermer(1002);
       if (b.length < o + 4 + n) return;
       const k = b.subarray(o, o + 4), p = Buffer.from(b.subarray(o + 4, o + 4 + n));
@@ -113,7 +117,7 @@ function connexion(sock) {
       if (op === 10) { c.vivant = true; continue; }
       if (op === 1 || op === 2 || op === 0) {
         // un message fragmenté est borné comme une trame seule : sans cela, une suite sans fin remplit la mémoire
-        if (c.cumul + n > MAX_MESSAGE) { c.morceaux = []; c.envoyer({ t: 'erreur', code: 'trop-gros', msg: 'Envoi trop volumineux pour ce relais' }); return c.fermer(1009); }
+        if (c.cumul + n > MAX_MESSAGE) return c.tropGros();
         c.morceaux.push(p); c.cumul += n;
         if (!fin) continue;
         const msg = Buffer.concat(c.morceaux).toString('utf8'); c.morceaux = []; c.cumul = 0;
@@ -122,7 +126,7 @@ function connexion(sock) {
       }
     }
   });
-  const fin = () => { if (c.salon) { c.salon.connexions.delete(c); diffuser(c.salon, { t: 'depart', de: c.id }, c); planifier(c.salon); } };
+  const fin = () => { if (c.salon) { c.salon.connexions.delete(c); diffuser(c.salon, { t: 'depart', de: c.id }, c); planifierDechargement(c.salon); } };
   sock.on('close', fin); sock.on('error', () => sock.destroy());
   return c;
 }
@@ -139,7 +143,7 @@ function message(c, m) {
     // un salon connu entre toujours ; un nouveau est refusé avant d'entrer en mémoire ou d'écrire sa clé
     if (!connus.has(m.salon) && connus.size >= MAX_SALONS) return c.envoyer({ t: 'erreur', code: 'plein', msg: 'Le relais n’accepte plus de nouveau document' });
     const s = salon(m.salon), a = empreinte(m.auth);
-    if (s.cle && s.cle !== a) { planifier(s); return c.envoyer({ t: 'erreur', code: 'cle', msg: 'Clé refusée pour ce salon' }); }
+    if (s.cle && s.cle !== a) { planifierDechargement(s); return c.envoyer({ t: 'erreur', code: 'cle', msg: 'Clé refusée pour ce salon' }); }
     if (!s.cle) { s.cle = a; ecrire(s, 'cle', a); retailler(s.id, s.taille); }
     clearTimeout(s.minuterie);
     c.salon = s; s.connexions.add(c);
@@ -209,5 +213,5 @@ serveur.on('upgrade', (req, sock) => {
   sock.on('close', () => clearInterval(c.minuterie));
 });
 fs.mkdirSync(DONNEES, { recursive: true });
-compter();
+compterPlace();
 serveur.listen(PORT, HOTE, () => console.log(`Relais Ardoise : ws://${HOTE}:${PORT} · données dans ${DONNEES}`));
