@@ -225,6 +225,8 @@ table.filtrable thead th:last-child{padding-right:40px}
 .note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 14px;border-radius:0 8px 8px 0}
 .note p{color:var(--fg);max-width:none}
 .note.n-info{border-color:var(--info);background:var(--info-soft)}
+/* bloc illisible : cadre d'alerte à la place d'un bloc dont l'affichage a échoué (07-rendu.js, cadreIllisible) */
+.bloc-illisible{border:1px dashed var(--bad);background:var(--bad-soft);color:var(--fg);padding:10px 14px;border-radius:8px;font-size:.92em}
 .note.n-bad{border-color:var(--bad);background:var(--bad-soft)}
 .note.n-ok{border-color:var(--ok);background:var(--ok-soft)}
 .note.n-line{background:none;padding:4px 0 4px 12px;border-radius:0}

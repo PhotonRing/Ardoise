@@ -102,8 +102,16 @@ function renderBlock(b, d, ctx, num) {
   // contexte x du rendu : ce que lit un rendu, sans globale ; la facette rendu du type est le seul aiguillage (type inconnu, d'une
   // version plus récente : rien)
   var x = { edit: e, editor: editorUi, ctx: ctx, d: d, num: num, f: f, checks: checks, ta: ta }, rb = facette(b.type, 'rendu');
-  return rb ? rb(b, x) : '';
+  // bloc illisible : un rendu qui lève laisse sa place à un cadre d'alerte (rien dans la page exportée) ; ses données ne changent pas
+  try { return rb ? rb(b, x) : ''; } catch (err) { signalerIllisible(b, err); return ctx.static ? '' : cadreIllisible(b); }
 }
+/* Bloc illisible : bloc dont l'affichage a échoué. Son cadre est un élément unique (la lecture y pose ses attributs d'ancrage),
+   reconnu par wrapEdit à son début ; la classe bloc-illisible est aussi le sélecteur de la sonde de robustesse. */
+var CADRE_ILLISIBLE = '<div class="bloc-illisible" role="alert">';
+function libelleType(t) { return T[t] && T[t].label ? T[t].label : String(t); }
+function cadreIllisible(b) { return CADRE_ILLISIBLE + 'Ce bloc (' + esc(libelleType(b.type)) + ') n\'a pas pu s\'afficher : ses données sont gardées telles quelles.</div>'; }
+function estIllisible(inner) { return String(inner).indexOf(CADRE_ILLISIBLE) === 0; }
+function signalerIllisible(b, err) { console.error('Ardoise : bloc illisible', b && b.id, err); }
 function opt(v, cur, label) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + label + '</option>'; }
 function tog(prop, on, label, title) { return '<button type="button" data-act="toggle" data-prop="' + prop + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + (title || '') + '">' + label + '</button>'; }
 function act(a, label, title, extra) { return '<button type="button" data-act="' + a + '" title="' + (title || '') + '"' + (extra || '') + '>' + label + '</button>'; }
@@ -157,18 +165,20 @@ function revealBlock(id, blocks) {
   for (var n = 0; n < 20; n++) { var h = foldInfo(blocks).hidden[id], hb = h && blocks.filter(function (b) { return b.id === h; })[0]; if (!hb) return; delete hb.folded; }
 }
 function wrapEdit(b, inner, nHidden, editorUi, nPages) {
-  var s = settings(b), fl = foldLevel(b) > 0;
-  return '<div class="blk' + (editorUi && editorUi.bar != null && b.id === editorUi.bar ? ' bar-on' : '') + (fl && b.folded ? ' folded' : '') + '" data-id="' + b.id + '" data-type="' + b.type + '"' + (fl ? ' data-fold' : '') + '>' +
-    (fl ? '<button type="button" class="fold-t" data-act="fold" aria-expanded="' + !b.folded + '" title="' + (b.folded ? 'Déplier' : 'Plier') + ' la section (en édition seulement)">›</button>' : '') +
-    '<div class="blk-gut"><button type="button" class="g-add" data-act="add-after" title="Insérer un bloc dessous">+</button><button type="button" class="g-drag" data-act="drag" title="Glisser pour déplacer">⋮⋮</button></div>' +
-    '<div class="collant"><div class="blk-bar"><span class="tname">' + T[b.type].label + '</span>' + (s ? '<span class="bsep"></span>' + s : '') + '<span class="bsep"></span>' +
+  // bloc illisible : seulement le déplacer ou le supprimer (ni réglages, ni Dupliquer, ni menu ⋯, ni insertion dessous) ; une section
+  // illisible déjà pliée garde « déplier », sinon ses blocs resteraient cachés
+  var ko = estIllisible(inner), s = ko ? '' : settings(b), fl = foldLevel(b) > 0;
+  return '<div class="blk' + (editorUi && editorUi.bar != null && b.id === editorUi.bar ? ' bar-on' : '') + (fl && b.folded ? ' folded' : '') + '" data-id="' + b.id + '" data-type="' + esc(b.type) + '"' + (fl ? ' data-fold' : '') + '>' +
+    (fl && !ko ? '<button type="button" class="fold-t" data-act="fold" aria-expanded="' + !b.folded + '" title="' + (b.folded ? 'Déplier' : 'Plier') + ' la section (en édition seulement)">›</button>' : '') +
+    '<div class="blk-gut">' + (ko ? '' : '<button type="button" class="g-add" data-act="add-after" title="Insérer un bloc dessous">+</button>') + '<button type="button" class="g-drag" data-act="drag" title="Glisser pour déplacer">⋮⋮</button></div>' +
+    '<div class="collant"><div class="blk-bar"><span class="tname">' + esc(libelleType(b.type)) + '</span>' + (s ? '<span class="bsep"></span>' + s : '') + '<span class="bsep"></span>' +
     // une action par ligne : deux tickets qui en ajoutent chacun une fusionnent sans conflit
-    act('add-after', '+', 'Insérer un bloc dessous') +
+    (ko ? '' : act('add-after', '+', 'Insérer un bloc dessous')) +
     act('up', '↑', 'Monter (Alt+↑)') +
     act('down', '↓', 'Descendre (Alt+↓)') +
-    act('dup', '⧉', 'Dupliquer') +
+    (ko ? '' : act('dup', '⧉', 'Dupliquer')) +
     (b.type !== 'header' && b.type !== 'footer' && nPages > 1 ? act('deplacer-page', '⇥', 'Déplacer vers la page…') : '') +
-    act('menu-bloc', '⋯', 'Plus d’actions') +
+    (ko ? '' : act('menu-bloc', '⋯', 'Plus d’actions')) +
     '<button type="button" class="del" data-act="del" title="Supprimer">✕</button></div></div>' + inner +
     (fl && b.folded ? '<button type="button" class="fold-more" data-act="fold">' + (nHidden ? '⋯ ' + nHidden + ' bloc' + (nHidden > 1 ? 's' : '') + ' masqué' + (nHidden > 1 ? 's' : '') : 'Section pliée, sans contenu') + ' · déplier</button>' : '') + '</div>';
 }
@@ -619,68 +629,81 @@ function keepView(b) { var m = b && mapOf(b.id); if (m && mode === 'edit') b.vie
 function mountMaps() {
   maps.forEach(function (m) { m.destroy(); }); maps = [];
   if (mode !== 'edit') { mapUi = { draw: null, kind: null, editOf: null, edit: null, add: null }; cheatBlock = null; }
-  $$('.map[data-mapid]', app).forEach(function (el) {
-    var b = byId(el.dataset.mapid); if (!b) return;
-    if (!MapKit) MapKit = ardoiseMapKit();
-    if (!b.routes) b.routes = [];
-    var ed = mode === 'edit';
-    var focusIn = function (sel) { cheatBlock = b.id; updateCheat(); var inp = $(sel, app); if (inp) { inp.focus({ preventScroll: true }); var it = inp.closest('.mk-item'); if (it) it.scrollIntoView({ block: 'nearest' }); } };
-    var inst = MapKit.mount(el, { view: b.view, bg: b.bg, markers: b.markers, zones: b.zones, routes: b.routes, choro: chView(b, doc), cities: b.cities !== false, countries: b.countries !== false, key: doc.mapKey }, {
-      edit: ed, locked: !ed && !!b.lock, hideBg: !ed && !!b.hideBg,
-      onView: function (v) { if (ed) { b.view = v; marquerModifie(); } },
-      onBg: function (bg) { if (!ed) return; b.bg = bg; marquerModifie(); var s = $('.blk[data-id="' + b.id + '"] select[data-prop=bg]', app); if (s) s.value = bg; },
-      onAdd: function (lat, lon) { addMarker(b, lat, lon, ''); },
-      onMove: function (i, lat, lon) { keepView(b); session.modifier(function () { b.markers[i].lat = lat; b.markers[i].lon = lon; }); },
-      onPin: function (i) { focusIn('.mk-in[data-b="' + b.id + '"][data-mk="' + i + '"][data-p=label]'); },
-      onZone: function (z) {
-        keepView(b); mapUi.draw = null;
-        var nz = { label: '', color: 'accent', shape: z.shape }; if (z.shape === 'circle') { nz.c = z.c; nz.r = z.r; } else nz.pts = z.pts;
-        session.modifier(function () { b.zones.push(nz); });
-        focusIn('.zn-in[data-b="' + b.id + '"][data-zn="' + (b.zones.length - 1) + '"]');
-      },
-      onRoute: function (pts) {
-        keepView(b); mapUi.draw = null;
-        session.modifier(function () { b.routes.push({ label: '', color: 'accent', pts: pts, names: pts.map(function () { return ''; }) }); });
-        focusIn('.rt-in[data-b="' + b.id + '"][data-rt="' + (b.routes.length - 1) + '"]');
-      },
-      onDrawEnd: function () { if (mapUi.draw === b.id) setMapMode(null, null); },
-      onZoneEdit: function (i, z) {
-        keepView(b);
-        session.modifier(function () { var t = b.zones[i]; t.shape = z.shape; if (z.shape === 'circle') { t.c = z.c; t.r = z.r; delete t.pts; } else { t.pts = z.pts; delete t.c; delete t.r; } });
-      },
-      onRouteEdit: function (i, pts, names, np) { keepView(b); session.modifier(function () { var r = b.routes[i]; r.pts = pts; r.names = names; r.np = np; delete r.no; }); },
-      onLabelMove: function (kind, i, j, ll) {
-        keepView(b);
-        session.modifier(function () {
-          if (kind === 'marker') { var mk = b.markers[i]; if (ll) mk.lp = ll; else delete mk.lp; return; }
-          if (kind === 'zone') { var z = b.zones[i]; delete z.lo; if (ll) z.lp = ll; else delete z.lp; return; }
-          var r = b.routes[i]; delete r.no;
-          if (kind === 'route') { if (ll) r.lp = ll; else delete r.lp; return; }
-          if (!r.np) r.np = r.pts.map(function () { return null; });
-          while (r.np.length < r.pts.length) r.np.push(null);
-          r.np[j] = ll;
-        });
-      },
-      onChoroLabel: function (id, ll) { keepView(b); session.modifier(function () { if (!b.choro.lp) b.choro.lp = {}; if (ll) b.choro.lp[id] = ll; else delete b.choro.lp[id]; }); },
-      onCountryPick: function (id) {
-        cheatBlock = b.id; updateCheat();
-        var vw = chView(b, doc);
-        if (vw && id in vw.data) { chFocus(b, id); return; }
-        if (b.choro && b.choro.src) { var cn = MapKit.choro.index().by[id]; toast((cn ? cn.name : id) + ' ne figure pas dans le tableau source'); return; }
-        var q = $('.ch-q[data-b="' + b.id + '"]', app), c = MapKit.choro.index().by[id]; if (!q || !c) return;
-        q.value = c.name; q.focus({ preventScroll: true }); chSearch(q);
-      },
-      onStepPick: function (i, j) { focusIn('.st-in[data-b="' + b.id + '"][data-rt="' + i + '"][data-s="' + j + '"]'); },
-      onPick: function (kind, i) { focusIn(kind === 'zone' ? '.zn-in[data-b="' + b.id + '"][data-zn="' + i + '"]' : '.rt-in[data-b="' + b.id + '"][data-rt="' + i + '"]'); }
-    });
-    inst.blockId = b.id; maps.push(inst);
-    if (ed && mapUi.editOf === b.id && mapUi.edit) {
-      // forme disparue (annulation, modification reçue) : le rendu a déjà relâché son ✎, on quitte l'édition
-      if (mapShapeAlive(b, mapUi.edit)) inst.setEdit(mapUi.edit.kind, mapUi.edit.i); else setMapMode(null, null);
-    }
-    if (ed && mapUi.draw === b.id) inst.setDrawMode(mapUi.kind);
-    if (ed && mapUi.add === b.id) inst.setAddMode(true);
+  // une carte qui ne se monte pas devient un bloc illisible à sa place, sans relancer le rendu ; les suivantes se montent
+  $$('.map[data-mapid]', app).forEach(function (el) { try { monterCarte(el); } catch (err) { carteIllisible(el, err); } });
+}
+function carteIllisible(el, err) {
+  var b = byId(el.dataset.mapid), m = mapOf(el.dataset.mapid);
+  if (m) { try { m.destroy(); } catch (_) { /* instance à moitié montée */ } maps.splice(maps.indexOf(m), 1); }
+  signalerIllisible(b, err); if (!b) return;
+  var blk = el.closest('.blk'), tmp = document.createElement('div');
+  if (mode === 'edit' && blk) { tmp.innerHTML = wrapEdit(b, cadreIllisible(b), 0, viewCtx().editor, doc.pages.length); blk.replaceWith(tmp.firstChild); return; }
+  var mb = el.closest('.mapblk') || el;
+  tmp.innerHTML = cadreIllisible(b);
+  if (mb.hasAttribute('data-bid')) tmp.firstChild.setAttribute('data-bid', mb.getAttribute('data-bid'));
+  mb.replaceWith(tmp.firstChild);
+}
+function monterCarte(el) {
+  var b = byId(el.dataset.mapid); if (!b) return;
+  if (!MapKit) MapKit = ardoiseMapKit();
+  if (!b.routes) b.routes = [];
+  var ed = mode === 'edit';
+  var focusIn = function (sel) { cheatBlock = b.id; updateCheat(); var inp = $(sel, app); if (inp) { inp.focus({ preventScroll: true }); var it = inp.closest('.mk-item'); if (it) it.scrollIntoView({ block: 'nearest' }); } };
+  var inst = MapKit.mount(el, { view: b.view, bg: b.bg, markers: b.markers, zones: b.zones, routes: b.routes, choro: chView(b, doc), cities: b.cities !== false, countries: b.countries !== false, key: doc.mapKey }, {
+    edit: ed, locked: !ed && !!b.lock, hideBg: !ed && !!b.hideBg,
+    onView: function (v) { if (ed) { b.view = v; marquerModifie(); } },
+    onBg: function (bg) { if (!ed) return; b.bg = bg; marquerModifie(); var s = $('.blk[data-id="' + b.id + '"] select[data-prop=bg]', app); if (s) s.value = bg; },
+    onAdd: function (lat, lon) { addMarker(b, lat, lon, ''); },
+    onMove: function (i, lat, lon) { keepView(b); session.modifier(function () { b.markers[i].lat = lat; b.markers[i].lon = lon; }); },
+    onPin: function (i) { focusIn('.mk-in[data-b="' + b.id + '"][data-mk="' + i + '"][data-p=label]'); },
+    onZone: function (z) {
+      keepView(b); mapUi.draw = null;
+      var nz = { label: '', color: 'accent', shape: z.shape }; if (z.shape === 'circle') { nz.c = z.c; nz.r = z.r; } else nz.pts = z.pts;
+      session.modifier(function () { b.zones.push(nz); });
+      focusIn('.zn-in[data-b="' + b.id + '"][data-zn="' + (b.zones.length - 1) + '"]');
+    },
+    onRoute: function (pts) {
+      keepView(b); mapUi.draw = null;
+      session.modifier(function () { b.routes.push({ label: '', color: 'accent', pts: pts, names: pts.map(function () { return ''; }) }); });
+      focusIn('.rt-in[data-b="' + b.id + '"][data-rt="' + (b.routes.length - 1) + '"]');
+    },
+    onDrawEnd: function () { if (mapUi.draw === b.id) setMapMode(null, null); },
+    onZoneEdit: function (i, z) {
+      keepView(b);
+      session.modifier(function () { var t = b.zones[i]; t.shape = z.shape; if (z.shape === 'circle') { t.c = z.c; t.r = z.r; delete t.pts; } else { t.pts = z.pts; delete t.c; delete t.r; } });
+    },
+    onRouteEdit: function (i, pts, names, np) { keepView(b); session.modifier(function () { var r = b.routes[i]; r.pts = pts; r.names = names; r.np = np; delete r.no; }); },
+    onLabelMove: function (kind, i, j, ll) {
+      keepView(b);
+      session.modifier(function () {
+        if (kind === 'marker') { var mk = b.markers[i]; if (ll) mk.lp = ll; else delete mk.lp; return; }
+        if (kind === 'zone') { var z = b.zones[i]; delete z.lo; if (ll) z.lp = ll; else delete z.lp; return; }
+        var r = b.routes[i]; delete r.no;
+        if (kind === 'route') { if (ll) r.lp = ll; else delete r.lp; return; }
+        if (!r.np) r.np = r.pts.map(function () { return null; });
+        while (r.np.length < r.pts.length) r.np.push(null);
+        r.np[j] = ll;
+      });
+    },
+    onChoroLabel: function (id, ll) { keepView(b); session.modifier(function () { if (!b.choro.lp) b.choro.lp = {}; if (ll) b.choro.lp[id] = ll; else delete b.choro.lp[id]; }); },
+    onCountryPick: function (id) {
+      cheatBlock = b.id; updateCheat();
+      var vw = chView(b, doc);
+      if (vw && id in vw.data) { chFocus(b, id); return; }
+      if (b.choro && b.choro.src) { var cn = MapKit.choro.index().by[id]; toast((cn ? cn.name : id) + ' ne figure pas dans le tableau source'); return; }
+      var q = $('.ch-q[data-b="' + b.id + '"]', app), c = MapKit.choro.index().by[id]; if (!q || !c) return;
+      q.value = c.name; q.focus({ preventScroll: true }); chSearch(q);
+    },
+    onStepPick: function (i, j) { focusIn('.st-in[data-b="' + b.id + '"][data-rt="' + i + '"][data-s="' + j + '"]'); },
+    onPick: function (kind, i) { focusIn(kind === 'zone' ? '.zn-in[data-b="' + b.id + '"][data-zn="' + i + '"]' : '.rt-in[data-b="' + b.id + '"][data-rt="' + i + '"]'); }
   });
+  inst.blockId = b.id; maps.push(inst);
+  if (ed && mapUi.editOf === b.id && mapUi.edit) {
+    // forme disparue (annulation, modification reçue) : le rendu a déjà relâché son ✎, on quitte l'édition
+    if (mapShapeAlive(b, mapUi.edit)) inst.setEdit(mapUi.edit.kind, mapUi.edit.i); else setMapMode(null, null);
+  }
+  if (ed && mapUi.draw === b.id) inst.setDrawMode(mapUi.kind);
+  if (ed && mapUi.add === b.id) inst.setAddMode(true);
 }
 function addMarker(b, lat, lon, label) {
   keepView(b);

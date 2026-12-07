@@ -23,9 +23,10 @@ function exportStatic() {
     navHTML(doc, { page: 0, view: 'export' }) + doc.pages.map(function (pg, i) {
       return '<div class="pg" data-pgi="' + i + '" data-pgid="' + esc(pg.id) + '"' + (i ? ' hidden' : '') + '>' + renderPage(doc, { page: i, view: 'export' }) + '</div>';
     }).join('\n') + '\n<script>' + readerScript() + '<\/script>\n' +
+    // une carte qui ne se monte pas est omise (bloc illisible) ; les autres se montent
     (doc.pages.some(function (pg) { return tousBlocs(pg.blocks).some(function (b) { return b.type === 'map'; }); }) ?
       '<script id="ardoise-geo" type="application/json">' + $('#ardoise-geo').textContent + '<\/script>\n<script>\n' + ardoiseMapKit.toString() +
-      '\n(function () { var K = ardoiseMapKit(); Array.prototype.forEach.call(document.querySelectorAll(".map[data-state]"), function (el) { var st = JSON.parse(el.getAttribute("data-state")); K.mount(el, st, { edit: false, locked: !!st.lock, hideBg: !!st.hideBg }); }); })();\n<\/script>\n' : '') +
+      '\n(function () { var K = ardoiseMapKit(); Array.prototype.forEach.call(document.querySelectorAll(".map[data-state]"), function (el) { try { var st = JSON.parse(el.getAttribute("data-state")); K.mount(el, st, { edit: false, locked: !!st.lock, hideBg: !!st.hideBg }); } catch (e) { console.error("Ardoise : bloc illisible", e); (el.closest(".mapblk") || el).remove(); } }); })();\n<\/script>\n' : '') +
     '</body>\n</html>\n';
   download(html, fileName().replace(/\.html?$/i, '') + '-lecture.html');
   toast('Page statique téléchargée');
