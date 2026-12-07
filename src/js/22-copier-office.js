@@ -43,7 +43,7 @@ function imagesOffice(blocs, o) {
    Une préparation par source et par mode (FORMULES_IMAGES) ; une formule qui ne se dessine pas n'a pas d'entrée ($source$). */
 var FORMULES_IMAGES = new Map();
 function imagesFormules(elts) {
-  var a = officeFormulesDe(elts), r = { ligne: {}, bloc: {} }, suite = Promise.resolve();
+  var a = officeFormulesDe(elts), r = { ligne: Object.create(null), bloc: Object.create(null) }, suite = Promise.resolve();
   ['ligne', 'bloc'].forEach(function (mode) {
     a[mode].forEach(function (src) {
       suite = suite.then(function () { return imageFormule(src, mode); }).then(function (im) { if (im) r[mode][src] = im; });

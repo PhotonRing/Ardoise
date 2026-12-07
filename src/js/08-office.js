@@ -31,7 +31,7 @@ function officeVariables(d) {
 }
 
 // image d'une formule préparée par imagesFormules (22-copier-office.js) : formules[mode][source], ou null (texte $source$)
-function officeImageFormule(formules, mode, source) { return (formules && formules[mode] && formules[mode][source]) || null; }
+function officeImageFormule(formules, mode, source) { return (formules && formules[mode] && Object.prototype.hasOwnProperty.call(formules[mode], source) && formules[mode][source]) || null; }
 /* Texte enrichi assaini → segments { texte, gras, italique, souligne, barre, code, lien, interne, couleur, surlignage, pastille,
    formule (source), image (de la formule, prise dans formules.ligne) } ou { saut } */
 var OFFICE_BALISE = /<(\/?)([a-z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)/gi;
@@ -123,7 +123,7 @@ function officeBloc(b, d, opts) {
 function officeBlocs(blocs, d, opts) { return (blocs || []).reduce(function (a, b) { return a.concat(officeBloc(b, d, opts)); }, []); }
 // sources des formules d'éléments neutres (segments et blocs formule, à toute profondeur), une fois chacune : { ligne: [], bloc: [] }
 function officeFormulesDe(elts) {
-  var r = { ligne: [], bloc: [] }, vu = { ligne: {}, bloc: {} };
+  var r = { ligne: [], bloc: [] }, vu = { ligne: Object.create(null), bloc: Object.create(null) };   // sans prototype : une source « constructor » ou « __proto__ » est une formule comme une autre
   var mettre = function (mode, s) { if (!vu[mode][s]) { vu[mode][s] = true; r[mode].push(s); } };
   var parcours = function (x) {
     if (Array.isArray(x)) { x.forEach(parcours); return; }
