@@ -214,6 +214,32 @@ try {
   v3.ws.close();
   await arreter();
 
+  // ---------- Connexions par adresse : MAX_CONNEXIONS_IP, au-delà HTTP 429 sans passer en WebSocket ----------
+  await demarrer({ MAX_CONNEXIONS_IP: '2' }, true);
+  // toute connexion compte, même sans rejoindre de salon
+  const i1 = await brut(), i2 = await brut();
+  ok(i1.statut === 101 && i2.statut === 101, 'connexions sous la limite acceptées');
+  const i3 = await brut();
+  ok(i3.statut === 429, 'au-delà de la limite par adresse : ' + i3.statut);
+  ok((await i3.fermeture()) === null, '429 : socket fermée, sans trame WebSocket');
+  // la fermeture d'une connexion libère sa place
+  i1.sock.destroy();
+  let i4; for (const fin = Date.now() + 2000; Date.now() < fin; await pause(50)) { i4 = await brut(); if (i4.statut === 101) break; }
+  ok(i4.statut === 101, 'place libérée à la fermeture');
+  [i2, i4].forEach((x) => x.sock.destroy());
+  await arreter();
+
+  // avec IP_ENTETE : la dernière adresse de l'en-tête, les précédentes (écrites par le client) ne comptent pas
+  await demarrer({ MAX_CONNEXIONS_IP: '2', IP_ENTETE: 'X-Forwarded-For' }, true);
+  const xff = (v) => brut({ entetes: { 'X-Forwarded-For': v } });
+  const j1 = await xff('1.1.1.1, 9.9.9.9'), j2 = await xff('2.2.2.2,9.9.9.9');
+  ok(j1.statut === 101 && j2.statut === 101, 'en-tête : connexions sous la limite acceptées');
+  ok((await xff('3.3.3.3, 9.9.9.9')).statut === 429, 'en-tête : adresses fausses en tête comptées pour une seule');
+  const j3 = await xff('9.9.9.8'); ok(j3.statut === 101, 'en-tête : une autre dernière adresse a sa propre limite');
+  const j4 = await brut(); ok(j4.statut === 101, 'sans l’en-tête : adresse de la socket');
+  [j1, j2, j3, j4].forEach((x) => x.sock.destroy());
+  await arreter();
+
   console.log('relais : OK');
 } finally {
   if (proc && proc.exitCode === null && proc.signalCode === null) await arreter();

@@ -10,7 +10,8 @@
 //   PORT=9000 DONNEES=/var/lib/ardoise node relais.mjs
 //
 // Variables : PORT (8787), HOTE (0.0.0.0), DONNEES (./donnees), MAX_TRAME (Mo, 20), MAX_SALON (Mo, 200),
-// MAX_TOTAL (Mo, 2048 : place de tous les salons), MAX_SALONS (1000 : nombre de salons).
+// MAX_TOTAL (Mo, 2048 : place de tous les salons), MAX_SALONS (1000 : nombre de salons),
+// MAX_CONNEXIONS_IP (20 : connexions ouvertes par adresse), IP_ENTETE (en-tête du proxy qui donne l'adresse d'origine).
 // Mettez-le derrière un proxy HTTPS (Caddy, nginx…) pour une adresse en wss:// (voir relais/README.md).
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -28,6 +29,8 @@ const MAX_TOTAL = (+(process.env.MAX_TOTAL || 2048)) * 1024 * 1024;
 const MAX_SALONS = +(process.env.MAX_SALONS || 1000);
 // un salon sans connexion sort de la mémoire après ce délai (raccourci par le banc du relais)
 const DELAI_DECHARGEMENT = +(process.env.ESSAI_DECHARGEMENT_MS || 5 * 60 * 1000);
+const MAX_CONNEXIONS_IP = +(process.env.MAX_CONNEXIONS_IP || 20);
+const IP_ENTETE = (process.env.IP_ENTETE || '').toLowerCase();
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
 
 // ---------- Place : taille de chaque salon connu (fichier cle sur le disque), chargé ou non, et leur somme ----------
@@ -180,9 +183,24 @@ const serveur = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end(`Relais de synchronisation d'Ardoise (protocole ${VERSION}).\nIndiquez l'adresse de ce relais (ws:// ou wss://) dans Fichier → Synchronisation.\n`);
 });
+// adresse d'une connexion : derrière un proxy (IP_ENTETE), la dernière de son en-tête, celle que le proxy a ajoutée ;
+// les précédentes viennent du client et ne prouvent rien. Sinon, l'adresse de la socket.
+function adresse(req, sock) {
+  const v = IP_ENTETE && req.headers[IP_ENTETE];
+  const liste = (Array.isArray(v) ? v.join(',') : v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return liste.length ? liste[liste.length - 1] : sock.remoteAddress;
+}
+const parIp = new Map();
 serveur.on('upgrade', (req, sock) => {
   const k = req.headers['sec-websocket-key'];
   if (!k || (req.headers.upgrade || '').toLowerCase() !== 'websocket') return sock.destroy();
+  // toute connexion compte, dans un salon ou non, jusqu'à sa fermeture
+  const ip = adresse(req, sock), n = parIp.get(ip) || 0;
+  if (n >= MAX_CONNEXIONS_IP) return sock.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  parIp.set(ip, n + 1);
+  sock.once('close', () => { const m = parIp.get(ip) - 1; if (m > 0) parIp.set(ip, m); else parIp.delete(ip); });
+  // le serveur HTTP garde les sockets à moitié fermées : une copie partie sans trame de fermeture libère sa place
+  sock.on('end', () => sock.end());
   const acc = crypto.createHash('sha1').update(k + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
   sock.setNoDelay(true);
