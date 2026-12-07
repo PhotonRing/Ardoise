@@ -261,6 +261,7 @@ function carteNormaliser(nb, b, newer) {
   if (newer) return;
   if (['vector', 'plan', 'sat'].indexOf(nb.bg) < 0) nb.bg = 'vector';
   couleursAdmises(nb.markers); couleursAdmises(nb.zones); couleursAdmises(nb.routes);
+  if (nb.choro != null && genreDe(nb.choro) !== 'objet') nb.choro = null;   // pays d'un autre genre que l'objet : carte sans pays
 }
 function chronologieNormaliser(nb, b, newer) {
   if (newer) return;

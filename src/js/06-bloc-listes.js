@@ -187,8 +187,9 @@ function tableauLignesSures(rows) {
 }
 T.table = { label: 'Tableau', ic: '▥', desc: 'Tableau avec ligne d’en-tête', kw: 'tableau table', make: function () { return { rows: [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']] }; }, sans: ['normaliser'], formes: { rows: tableauLignesSures },
   rendu: function (b, x) {
+    // tableau sans ligne (permis : Copier pour Office et le .docx n'en écrivent rien) : en-tête vide
     var f = x.f, rows = b.rows;
-    return '<div class="tablewrap"><table><thead><tr>' + rows[0].map(function (c, j) { return f('th', '', 'rows.0.' + j, c, { ph: 'En-tête', cell: 1 }); }).join('') +
+    return '<div class="tablewrap"><table><thead><tr>' + (rows[0] || []).map(function (c, j) { return f('th', '', 'rows.0.' + j, c, { ph: 'En-tête', cell: 1 }); }).join('') +
       '</tr></thead><tbody>' + rows.slice(1).map(function (r, i) {
         return '<tr>' + r.map(function (c, j) { return f('td', '', 'rows.' + (i + 1) + '.' + j, c, { cell: 1 }); }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';
