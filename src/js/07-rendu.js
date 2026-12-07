@@ -640,7 +640,8 @@ function carteIllisible(el, err) {
   if (mode === 'edit' && blk) { tmp.innerHTML = wrapEdit(b, cadreIllisible(b), 0, viewCtx().editor, doc.pages.length); blk.replaceWith(tmp.firstChild); return; }
   var mb = el.closest('.mapblk') || el;
   tmp.innerHTML = cadreIllisible(b);
-  if (mb.hasAttribute('data-bid')) tmp.firstChild.setAttribute('data-bid', mb.getAttribute('data-bid'));
+  // attributs de lecture posés par renderPage (ancre, niveau, pli, masqué dans une section pliée, ancrage de la bascule)
+  ['id', 'data-fl', 'data-folded', 'data-fh', 'data-bid'].forEach(function (at) { if (mb.hasAttribute(at)) tmp.firstChild.setAttribute(at, mb.getAttribute(at)); });
   mb.replaceWith(tmp.firstChild);
 }
 function monterCarte(el) {
