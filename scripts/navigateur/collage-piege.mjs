@@ -77,6 +77,7 @@ export default async function ({ ecran, charger, cdp, evalue, mesure, echec }) {
   await releve('lecture');
   await basculer(true);
   await releve('édition, après la lecture');
+  await jusqua(evalue, 'window.__hits.length > 0', 500);   // une image piégée lève onerror après son essai de chargement
   const err = await evalue('window.__err'); if (err.length) echec('erreurs dans la page : ' + [...new Set(err)].join(' | ').slice(0, 600));
   for (const h of [...new Set(await evalue('window.__hits'))]) echec('exécution de la charge ' + h + ' : ' + HTMLS[h - 1]);
 }
