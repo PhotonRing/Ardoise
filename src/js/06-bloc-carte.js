@@ -123,9 +123,11 @@ function carteReglages(b) {
 function chronologieReglages(b) {
   return '<select data-act="set" data-prop="orient" title="Orientation">' + opt('v', b.orient || 'v', 'Verticale') + opt('h', b.orient || 'v', 'Horizontale (45°)') + '</select>' + (b.orient === 'h' ? '<select data-act="set" data-prop="segPos" title="Position des libellés de liens">' + opt('above', b.segPos || 'above', 'Libellés au-dessus') + opt('below', b.segPos || 'above', 'Libellés en dessous') + '</select>' + tog('noCards', !b.noCards, 'Fiches', 'Afficher les fiches de description sous la frise') : '') + act('tl-add', '+ événement', 'Ajouter un événement à la fin');
 }
-// éléments neutres : l'image préparée (opts.images) si elle existe, sinon le titre « Carte » et la liste des éléments
+// éléments neutres : l'image préparée (opts.images) si elle existe, sinon le titre « Carte » et la liste des éléments ;
+// aucun pour une carte au montage impossible (bloc illisible : image { omis: true }, imagesOffice)
 function carteElements(b, x) {
   var images = x.images, image = x.image, txt = x.txt, para = x.para, out = [];
+  if (images[b.id] && images[b.id].omis) return out;
   if (images[b.id]) { out.push(image(images[b.id], 'Carte')); return out; }
   var pts = (b.markers || []).map(function (m, i) { return { niveau: 0, segs: [txt(m.label || 'Point ' + (i + 1)), txt(' (' + (+m.lat).toFixed(4) + ', ' + (+m.lon).toFixed(4) + ')', { couleur: OFFICE_CLAIR.muted })] }; })
     .concat((b.zones || []).map(function (z, i) { return { niveau: 0, segs: [txt(z.label || 'Zone ' + (i + 1))] }; }))
@@ -269,7 +271,69 @@ function chronologieNormaliser(nb, b, newer) {
   couleursAdmises(nb.items);
   (Array.isArray(nb.items) ? nb.items : []).forEach(function (it) { if (it && typeof it === 'object' && it.segs != null && chronoLien(it.segs) !== it.segs) delete it.segs; });
 }
+// Types sûrs (05-document.js) : formes inutilisables retirées en silence, nombres lisibles convertis, libellé et couleur en texte
+var CARTE_ELEMENT = { label: '', color: 'accent' };
+// couple [lat, lon] de nombres (textes lisibles convertis), le même s'il l'est déjà ; sinon null
+function carteCouple(p) {
+  if (!Array.isArray(p) || p.length < 2) return null;
+  var a = nombreLisible(p[0]), o = nombreLisible(p[1]);
+  return a == null || o == null ? null : a === p[0] && o === p[1] ? p : [a, o].concat(p.slice(2));
+}
+// pts : couples gardés et leurs rangs dans pts ; pts lui-même si rien ne change
+function carteCouples(pts) {
+  var out = [], rangs = [], change = !Array.isArray(pts);
+  (Array.isArray(pts) ? pts : []).forEach(function (p, i) { var c = carteCouple(p); if (c !== p) change = true; if (c) { out.push(c); rangs.push(i); } });
+  return { pts: change ? out : pts, rangs: rangs };
+}
+// pays (choro) d'un autre genre que l'objet : carte sans pays (null)
+function carteChoroSur(v) { return v == null || genreDe(v) === 'objet' ? v : null; }
+function carteGarder(arr, garder) {
+  var change = false, out = [];
+  arr.forEach(function (x) { var g = genreDe(x) === 'objet' ? garder(corrigerSelon(x, CARTE_ELEMENT, CARTE_ELEMENT)) : null; if (g !== x) change = true; if (g) out.push(g); });
+  return change ? out : arr;
+}
+function carteGarderPoints(arr) {
+  return carteGarder(arr, function (m) {
+    var lat = nombreLisible(m.lat), lon = nombreLisible(m.lon);
+    if (lat == null || lon == null) return null;
+    if (lat === m.lat && lon === m.lon) return m;
+    m = copieSuperficielle(m); m.lat = lat; m.lon = lon; return m;
+  });
+}
+// cercle : centre et rayon strictement positif ; sinon polygone d'au moins 3 couples
+function carteGarderZones(arr) {
+  return carteGarder(arr, function (z) {
+    if (z.shape === 'circle') {
+      var c = carteCouple(z.c), r = nombreLisible(z.r);
+      if (!c || r == null || r <= 0) return null;
+      if (c === z.c && r === z.r) return z;
+      z = copieSuperficielle(z); z.c = c; z.r = r; return z;
+    }
+    var cp = carteCouples(z.pts);
+    if (cp.pts.length < 3) return null;
+    if (cp.pts === z.pts) return z;
+    z = copieSuperficielle(z); z.pts = cp.pts; return z;
+  });
+}
+// itinéraire d'au moins 2 couples ; noms et positions d'étiquette des couples retirés partent avec eux, un nom non texte devient vide
+function carteGarderItineraires(arr) {
+  return carteGarder(arr, function (r) {
+    var cp = carteCouples(r.pts), o = r;
+    if (cp.pts.length < 2) return null;
+    var auRang = function (l) { return cp.pts === r.pts ? l : cp.rangs.map(function (i) { return l[i]; }); };
+    var copie = function () { if (o === r) o = copieSuperficielle(r); return o; };
+    if (cp.pts !== r.pts) copie().pts = cp.pts;
+    if ('names' in r) {
+      var nm = Array.isArray(r.names) ? auRang(r.names) : cp.pts.map(function () { return ''; });
+      if (nm.some(function (n) { return typeof n !== 'string'; })) nm = nm.map(function (n) { return typeof n === 'string' ? n : ''; });
+      if (nm !== r.names) copie().names = nm;
+    }
+    if ('np' in r) { if (!Array.isArray(r.np)) delete copie().np; else if (cp.pts !== r.pts) copie().np = auRang(r.np); }
+    return o;
+  });
+}
 T.map = { label: 'Carte', ic: '◎', desc: 'Points, zones, cercles, itinéraires · hors ligne ou plan / satellite', kw: 'carte map geo port ville zone cercle itineraire route trajet distance localisation monde', make: function () { return { height: 420, bg: 'vector', view: { lat: 30, lon: 10, z: 1.6 }, markers: [], zones: [], routes: [], list: true, cities: true, lock: false, hideBg: false }; }, sans: ['office', 'libelle'],
+  formes: { markers: formeTableau(carteGarderPoints), zones: formeTableau(carteGarderZones), routes: formeTableau(carteGarderItineraires), choro: carteChoroSur },
   rendu: carteRendu, normaliser: carteNormaliser, reglages: carteReglages, elements: carteElements,
   saisie: { input: carteSaisieFrappe, change: carteSaisieChangement, keydown: carteSaisieTouche, focusout: carteSaisieSortie } };
 T.timeline = { label: 'Chronologie', ic: '⟿', desc: 'Événements datés, verticale ou horizontale', kw: 'timeline chronologie frise evenements dates historique deroule',

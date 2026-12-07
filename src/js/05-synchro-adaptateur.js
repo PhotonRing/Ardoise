@@ -64,16 +64,17 @@ function synParagraphes(s) {
   s.pending = s.pending.concat(synDiff(s.st, brut, conv));
   envoiDiffere(s);
 }
-// Ce qui arrive des autres copies ne passe pas par normalize (qui ajouterait les valeurs de make() et les renverrait) :
-// seuls les identifiants hors du motif sont remplacés (corrigerIds, 05-document.js), en écrivant la clé sur l'élément
-// existant, et la correction part vers les autres copies. Point d'extension des autres contrôles à la réception.
+// Ce qui arrive des autres copies ne passe pas par normalize (qui ajouterait les valeurs de make() et les renverrait) : seuls
+// les champs présents mal typés (corrigerTypes, sans les facettes normaliser) et les identifiants hors du motif (corrigerIds)
+// sont corrigés, en écrivant la clé sur son parent existant, et la correction part vers les autres copies.
 function synAssainir(s) {
-  var ops = [];
-  corrigerIds(synJSON(s.st.root), function (o, cle, v, chemin) {
+  var ops = [], poser = function (o, cle, v, chemin) {
     var p = synCheminDe(s.st, chemin);   // tout objet de l'état est un nœud m (synAtome) : un chemin introuvable est une erreur du moteur
-    if (!p) throw new Error('synchronisation : identifiant à corriger hors d\'atteinte (' + chemin.join('.') + ')');
+    if (!p) throw new Error('synchronisation : valeur à corriger hors d\'atteinte (' + chemin.join('.') + ')');
     ops.push(synPoserCle(s.st, p, cle, v));
-  });
+  };
+  corrigerTypes(synJSON(s.st.root), poser);
+  corrigerIds(synJSON(s.st.root), poser);   // état repris : les tableaux reposés par corrigerTypes ont pu changer les rangs
   if (!ops.length) return false;
   s.pending = s.pending.concat(ops);
   envoiDiffere(s);

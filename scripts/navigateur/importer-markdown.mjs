@@ -111,7 +111,10 @@ export default async function ({ ecran, cdp, evalue, attendre, dialogues, visibl
     const mele = await visibles('#app .texte > .lg', 'return (x.dataset.g || "") + (x.dataset.n || "") + ":" + (x.dataset.lv || 0) + (x.hasAttribute("data-done") ? "✓" : "") + ":" + x.textContent.trim()');
     if (JSON.stringify(mele) !== JSON.stringify(['puce:0:a', 'numero1:1:b', 'case:0✓:c projet'])) echec('liste mêlée à l\'écran : ' + JSON.stringify(mele));
     const ligneCase = await evalue('window.ardoise.doc.pages[1].blocks[2].lignes[2]');
-    if (!/class="pill pa-3"/.test((ligneCase || {}).html) || ligneCase.genre !== 'case' || ligneCase.done !== true) echec('liste mêlée enregistrée : ' + JSON.stringify(ligneCase));
+    // la couleur du registre est posée au rendu, jamais enregistrée (15-pastilles.js) : une pastille enregistrée avec pa-N garderait cette couleur
+    if (!/class="pill"/.test((ligneCase || {}).html) || /pa-\d/.test(ligneCase.html) || ligneCase.genre !== 'case' || ligneCase.done !== true) echec('liste mêlée enregistrée : ' + JSON.stringify(ligneCase));
+    const pastilleCase = await visibles('#app .texte .lg .pill', 'return x.textContent + ":" + /\\bpa-3\\b/.test(x.className)');
+    if (JSON.stringify(pastilleCase) !== JSON.stringify(['projet:true'])) echec('pastille importée à l\'écran, couleur du registre : ' + JSON.stringify(pastilleCase));
     await touche('PageUp', 1, 'PageUp', 33);
     if (!(await evalue('document.querySelector("#app").textContent.includes("Texte existant")'))) echec('l\'import a touché une autre page que la page courante');
 

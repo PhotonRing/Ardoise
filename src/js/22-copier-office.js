@@ -22,7 +22,7 @@ function copierPourOffice(b) {
 }
 /* Images des blocs pour l'export Office, enfants des groupes compris : { images: { idBloc: { src, mime, l, h } }, formules (imagesFormules), horsLigne }.
    o.png : une image ni PNG ni JPEG (WebP, GIF, SVG…) est redessinée en PNG (le .docx ne prend que ces deux formats) ;
-   o.cartes : cartes et chronologies dessinées en PNG, l'une après l'autre (un seul montage hors écran à la fois). */
+   o.cartes : cartes et chronologies dessinées en PNG, l'une après l'autre ; carte au montage impossible : { omis: true }. */
 function imagesOffice(blocs, o) {
   o = o || {}; var images = {}, horsLigne = false, suite = Promise.resolve();
   tousBlocs(blocs).forEach(function (b) {
@@ -31,7 +31,7 @@ function imagesOffice(blocs, o) {
       return imageDeBloc(b).then(function (r) {
         horsLigne = horsLigne || r.horsLigne;
         return enDataUrl(r.blob).then(function (src) { images[b.id] = { src: src, mime: 'image/png', l: r.l, h: r.h }; });
-      }, function () { /* dessin impossible : équivalent texte */ });
+      }, function (e) { if (e && e.illisible) images[b.id] = { omis: true }; /* sinon dessin impossible : équivalent texte */ });
     });
   });
   return suite.then(function () { return imagesFormules(officeBlocs(blocs, doc, { page: doc.cur })); })
@@ -43,7 +43,7 @@ function imagesOffice(blocs, o) {
    Une préparation par source et par mode (FORMULES_IMAGES) ; une formule qui ne se dessine pas n'a pas d'entrée ($source$). */
 var FORMULES_IMAGES = new Map();
 function imagesFormules(elts) {
-  var a = officeFormulesDe(elts), r = { ligne: {}, bloc: {} }, suite = Promise.resolve();
+  var a = officeFormulesDe(elts), r = { ligne: Object.create(null), bloc: Object.create(null) }, suite = Promise.resolve();
   ['ligne', 'bloc'].forEach(function (mode) {
     a[mode].forEach(function (src) {
       suite = suite.then(function () { return imageFormule(src, mode); }).then(function (im) { if (im) r[mode][src] = im; });
@@ -137,7 +137,8 @@ function imageDeBloc(b) {
     if (bg !== 'vector' && !(cv && canvasLisible(cv))) { bg = 'vector'; horsLigne = true; }
     if (aff && aff.clientWidth) view = { lat: view.lat, lon: view.lon, z: view.z + Math.log(OFFICE_LARGEUR / aff.clientWidth) / Math.LN2 };
     if (!MapKit) MapKit = ardoiseMapKit();
-    inst = MapKit.mount(el, { view: view, bg: bg, markers: b.markers, zones: b.zones, routes: b.routes || [], choro: chView(b, doc), cities: b.cities !== false, countries: b.countries !== false, key: doc.mapKey }, { locked: true, hideBg: true, dpr: 2 });
+    try { inst = MapKit.mount(el, { view: view, bg: bg, markers: b.markers, zones: b.zones, routes: b.routes || [], choro: chView(b, doc), cities: b.cities !== false, countries: b.countries !== false, key: doc.mapKey }, { locked: true, hideBg: true, dpr: 2 }); }
+    catch (err) { signalerIllisible(b, err); var e = new Error('carte illisible'); e.illisible = true; throw e; }   // montage impossible : bloc illisible
     return deuxImages();
   });
   var fin = function () { if (inst) inst.destroy(); c.remove(); };

@@ -39,6 +39,100 @@ function corrigerIds(racine, poser) {
     Object.keys(x).forEach(function (k) { if (x[k] && typeof x[k] === 'object') voir(x[k], chemin.concat([k])); });
   })(racine, []);
 }
+/* Types sûrs : chaque champ d'un bloc garde le genre de son champ dans make(), recouvert par la forme déclarée du type
+   (T[type].formes : exemple par champ, ou fonction pure (v, défaut) → v corrigé, de tout genre, voir formeTableau). Un genre faux
+   reprend la valeur par défaut, un élément de tableau d'un autre genre que son exemple est retiré. Pur : ouverture et réception. */
+function genreDe(v) {
+  if (v == null) return null;
+  if (Array.isArray(v)) return 'tableau';
+  var t = typeof v;
+  return t === 'object' ? 'objet' : t === 'number' ? 'nombre' : t === 'string' ? 'texte' : t === 'boolean' ? 'booleen' : null;
+}
+// nombre fini, ou texte lisible comme nombre fini ("420" → 420) ; sinon null
+function nombreLisible(v) { var n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? +v : NaN; return isFinite(n) ? n : null; }
+// texte gardé, nombre fini en son texte (4 → '4'), sinon '' : forme d'un champ texte qui accepte un nombre (cellule, titre de carte)
+function texteSur(v) { return typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : ''; }
+function copieJSON(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
+// copie superficielle d'un objet (ses champs propres et hérités énumérables, comme for…in)
+function copieSuperficielle(o) { var c = {}; for (var k in o) c[k] = o[k]; return c; }
+// o a-t-il le champ propre k (pas celui d'Object.prototype : "constructor", "__proto__"…) ?
+function possede(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+// forme d'un champ tableau corrigé par f(tableau) ; un autre genre reprend la valeur par défaut
+function formeTableau(f) { return function (v, defaut) { return Array.isArray(v) ? f(v) : copieJSON(defaut); }; }
+function videDe(ex) { return Array.isArray(ex) || typeof ex === 'function' ? [] : genreDe(ex) === 'objet' ? {} : ex; }
+// valeur corrigée de v d'après l'exemple ex (defaut : valeur d'un genre faux) ; la même référence si rien ne change, sans toucher v
+function corrigerSelon(v, ex, defaut) {
+  if (typeof ex === 'function') return ex(v, defaut);
+  var g = genreDe(ex);
+  if (genreDe(v) !== g) return g === 'nombre' && nombreLisible(v) != null ? nombreLisible(v) : copieJSON(defaut);
+  if (g === 'objet') {
+    var out = v;
+    Object.keys(ex).forEach(function (k) {
+      if (k === 'id' || !possede(v, k)) return;
+      var c = corrigerSelon(v[k], ex[k], videDe(ex[k]));
+      if (c === v[k]) return;
+      if (out === v) out = copieSuperficielle(v);
+      out[k] = c;
+    });
+    return out;
+  }
+  if (g !== 'tableau' || !ex.length) return v;
+  // élément objet ou tableau d'un autre genre : retiré ; élément simple (texte…) : remplacé, pour garder les rangs
+  var e = ex[0], simple = genreDe(e) !== 'objet' && genreDe(e) !== 'tableau', change = false, res = [];
+  v.forEach(function (x) {
+    if (!simple && genreDe(x) !== genreDe(e)) { change = true; return; }
+    var c = corrigerSelon(x, e, videDe(e)); if (c !== x) change = true; res.push(c);
+  });
+  return change ? res : v;
+}
+// exemple d'un type (make() recouvert par ses formes) et valeur par défaut d'un champ : celle de make(), sans identifiant tiré
+// (un tableau dont les éléments portent un id devient []), sinon le vide du genre de la forme
+function exempleDe(type) {
+  var ex = T[type].make(), f = T[type].formes || {};
+  for (var k in f) ex[k] = f[k];
+  return ex;
+}
+function defautDe(type, k, ex) {
+  var m = T[type].make();
+  if (!possede(m, k)) return videDe(ex[k]);
+  return Array.isArray(m[k]) && m[k].some(function (e) { return e && e.id != null; }) ? [] : m[k];
+}
+/* poser(objet, clé, valeur neuve, chemin) pour chaque champ présent et mal typé des blocs de racine.pages (enfants des groupes
+   compris) ; un tableau d'où un élément part est reposé en entier, déjà corrigé ; sinon la correction est posée au plus profond.
+   Ni id, ni uid : deux copies posent les mêmes valeurs. normalize l'appelle hors document d'une version plus récente. */
+function corrigerTypes(racine, poser) {
+  var descendre = function (o, k, c, ex, chemin) {
+    var v = o[k], g = genreDe(v);
+    if (c === v) return;
+    if (typeof ex !== 'function' && g === 'objet' && genreDe(c) === 'objet') {
+      Object.keys(ex).forEach(function (sk) { if (sk !== 'id' && possede(v, sk)) descendre(v, sk, c[sk], ex[sk], chemin.concat([k])); });
+      return;
+    }
+    var e = Array.isArray(ex) && ex[0];
+    if (typeof ex !== 'function' && g === 'tableau' && genreDe(c) === 'tableau' && c.length === v.length && genreDe(e) === 'objet') {
+      v.forEach(function (x, i) { descendre(v, i, c[i], e, chemin.concat([k])); });
+      return;
+    }
+    if (Array.isArray(o)) throw new Error('types sûrs : correction hors d\'un objet (' + chemin.join('.') + ')');
+    poser(o, k, copieJSON(c), chemin);
+  };
+  var liste = function (parent, chemin) {
+    var l = parent.blocks; if (!Array.isArray(l)) return;
+    // bloc qui n'est pas un objet : la liste filtrée est reposée, ses blocs (ceux de racine) corrigés ensuite à leur nouveau rang
+    if (l.some(function (b) { return genreDe(b) !== 'objet'; })) { l = l.filter(function (b) { return genreDe(b) === 'objet'; }); poser(parent, 'blocks', l, chemin); }
+    l.forEach(function (b, i) {
+      var cb = chemin.concat(['blocks', i]);
+      if (!T[b.type]) return;
+      var ex = exempleDe(b.type);
+      Object.keys(ex).forEach(function (k) {
+        if (k === 'id' || k === 'type' || !possede(b, k)) return;
+        descendre(b, k, corrigerSelon(b[k], ex[k], defautDe(b.type, k, ex)), ex[k], cb);
+      });
+      if (b.type === 'group') liste(b, cb);
+    });
+  };
+  (Array.isArray(racine.pages) ? racine.pages : []).forEach(function (pg, i) { if (genreDe(pg) === 'objet') liste(pg, ['pages', i]); });
+}
 function normBlocks(arr, newer) {
   var out = [];
   (arr || []).forEach(function (b) {
@@ -96,6 +190,7 @@ function normalize(d) {
     out.lock = { salt: d.lock.salt, hash: d.lock.hash, iter: +d.lock.iter || 210000 };
     if (d.lock.enc && d.lock.encSalt) { out.lock.enc = true; out.lock.encSalt = d.lock.encSalt; out.lock.encIter = +d.lock.encIter || ENC_ITER; }
   }
+  if (!mg.newer) corrigerTypes(out, function (o, k, v) { o[k] = v; });   // types sûrs, après les facettes normaliser
   corrigerIds(out, function (o, k, v) { o[k] = v; });   // identifiants sûrs : document, pages, blocs et sous-objets, références
   return out;
 }

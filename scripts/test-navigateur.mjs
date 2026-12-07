@@ -1,12 +1,15 @@
 // Banc navigateur : dist/ardoise.html ouvert dans Chromium sans affichage, piloté par le protocole DevTools (sans dépendance).
 // Les sujets sont rangés dans scripts/navigateur/ : un fichier par sujet, qui exporte `nom` et une fonction par défaut
 // recevant les outils ci-dessous (ecran, charger, evalue, cdp, attendre, dialogues, visibles, ordreEcran, mesure, echec), pour que des tickets parallèles n'éditent pas le même fichier.
+// Un sujet dont le vecteur cède encore exporte `echecConnu = 'specs/<spec>/issues/<NN>-<nom>.md'` (son ticket, relatif à la mémoire) : rouge, il est
+// annoncé « échec connu » sans faire échouer le banc ; vert, le banc échoue et demande de retirer la marque (outils/echec-connu.mjs).
 // Sans Chromium (ou sans WebSocket dans Node), le banc est ignoré en local et échoue en CI.  node scripts/test-navigateur.mjs [sujet…]
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bilanSujet } from './navigateur/outils/echec-connu.mjs';
 
 const enCI = !!process.env.CI;
 const ignorer = (pourquoi) => { if (enCI) { console.error('navigateur : ÉCHEC, ' + pourquoi); process.exit(1); } console.log('navigateur : ignoré (' + pourquoi + ')'); process.exit(0); };
@@ -71,7 +74,7 @@ const ordreEcran = (sel, texte = 'return x.textContent.trim()') => evalue(`(() =
   return [...document.querySelectorAll(${JSON.stringify(sel)})].filter(${VISIBLE}).sort((a, b) => { const p = pos(a), q = pos(b); return Math.abs(p[0] - q[0]) > 8 ? p[0] - q[0] : p[1] - q[1]; }).map((x) => { ${texte} }); })()`);
 const choisis = process.argv.slice(2);
 const fichiers = readdirSync(dossier).filter((f) => f.endsWith('.mjs')).sort().filter((f) => !choisis.length || choisis.includes(f.replace(/\.mjs$/, '')));
-const echecs = []; let n = 0;
+const echecs = [], connus = []; let n = 0;
 await cdp('Runtime.enable'); await cdp('Page.enable');
 // les sujets qui exportent lisent le fichier au passage : sans ce refus, Chromium l'enregistre dans ~/Downloads à chaque passage
 const refus = await cdp('Browser.setDownloadBehavior', { behavior: 'deny' });
@@ -79,10 +82,14 @@ if (refus.error) { console.error('navigateur : téléchargements non refusés ('
 for (const f of fichiers) {
   const sujet = await import(new URL(f, dossier)), nom = sujet.nom || f.replace(/\.mjs$/, '');
   enCours = 'le sujet ' + nom;
-  const outils = { ecran, charger, evalue, cdp, attendre, dialogues, visibles, ordreEcran, mesure: () => { n++; }, echec: (m) => echecs.push(`[${nom}] ${m}`) };
-  try { await sujet.default(outils); } catch (e) { echecs.push(`[${nom}] erreur : ${e.stack || e.message}`); }
+  const siens = [];
+  const outils = { ecran, charger, evalue, cdp, attendre, dialogues, visibles, ordreEcran, mesure: () => { n++; }, echec: (m) => siens.push(`[${nom}] ${m}`) };
+  try { await sujet.default(outils); } catch (e) { siens.push(`[${nom}] erreur : ${e.stack || e.message}`); }
+  const b = bilanSujet(nom, sujet.echecConnu, siens); echecs.push(...b.echecs); connus.push(...b.connus);
 }
 ws.close();
+for (const c of connus) console.log('navigateur : ' + c);
 if (echecs.length) { console.error('navigateur : ÉCHEC\n' + echecs.join('\n')); fin(1); }
-console.log(`navigateur : OK (${n} mesures, ${fichiers.length} sujet${fichiers.length > 1 ? 's' : ''})`);
+const s = connus.length > 1 ? 's' : '';
+console.log(`navigateur : OK (${n} mesures, ${fichiers.length} sujet${fichiers.length > 1 ? 's' : ''}${connus.length ? `, ${connus.length} échec${s} connu${s}` : ''})`);
 fin(0);

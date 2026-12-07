@@ -175,10 +175,21 @@ function libelleGrille(ra, rb) {
   if (la === lb && ca === cb + 1) for (i = 0; i < ca; i++) if (sansCol(ra, i) === J(rb)) return 'colonne supprimée';
   return null;
 }
-T.table = { label: 'Tableau', ic: '▥', desc: 'Tableau avec ligne d’en-tête', kw: 'tableau table', make: function () { return { rows: [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']] }; }, sans: ['normaliser'],
+// types sûrs (05-document.js) : ligne qui n'est pas un tableau retirée ; cellule en nombre gardée en texte, autre cellule non texte vide
+function tableauLignesSures(rows) {
+  var change = false, out = [];
+  rows.forEach(function (l) {
+    if (!Array.isArray(l)) { change = true; return; }
+    var c = l.map(texteSur);
+    if (c.some(function (x, i) { return x !== l[i]; })) { change = true; out.push(c); } else out.push(l);
+  });
+  return change ? out : rows;
+}
+T.table = { label: 'Tableau', ic: '▥', desc: 'Tableau avec ligne d’en-tête', kw: 'tableau table', make: function () { return { rows: [['Colonne', 'Colonne', 'Colonne'], ['', '', ''], ['', '', '']] }; }, sans: ['normaliser'], formes: { rows: formeTableau(tableauLignesSures) },
   rendu: function (b, x) {
+    // tableau sans ligne (permis : Copier pour Office et le .docx n'en écrivent rien) : en-tête vide
     var f = x.f, rows = b.rows;
-    return '<div class="tablewrap"><table><thead><tr>' + rows[0].map(function (c, j) { return f('th', '', 'rows.0.' + j, c, { ph: 'En-tête', cell: 1 }); }).join('') +
+    return '<div class="tablewrap"><table><thead><tr>' + (rows[0] || []).map(function (c, j) { return f('th', '', 'rows.0.' + j, c, { ph: 'En-tête', cell: 1 }); }).join('') +
       '</tr></thead><tbody>' + rows.slice(1).map(function (r, i) {
         return '<tr>' + r.map(function (c, j) { return f('td', '', 'rows.' + (i + 1) + '.' + j, c, { cell: 1 }); }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>';

@@ -85,6 +85,24 @@ const ANCIENS = [
   if (n < PLAFOND_ATTENTES) throw new Error(`bancs navigateur : ${n} attentes à durée fixe, moins que le plafond : baisser PLAFOND_ATTENTES à ${n} dans scripts/check.mjs`);
   console.log(`bancs navigateur : OK (${n} attentes à durée fixe, plafond atteint, aucune nouvelle)`);
 }
+// Bancs navigateur : échec connu (robustesse-pentest, décision C). La règle du lanceur est essayée ici sans Chromium,
+// et la marque d'un sujet est un chemin de ticket relatif à la mémoire, jamais un chemin du poste.
+{
+  const { bilanSujet } = await import('./navigateur/outils/echec-connu.mjs');
+  const T = 'specs/robustesse-pentest/issues/09-exemple.md';
+  const egal = (cas, r, attendu) => { if (JSON.stringify(r) !== JSON.stringify(attendu)) throw new Error(`échec connu, ${cas} : ${JSON.stringify(r)} au lieu de ${JSON.stringify(attendu)}`); };
+  egal('sujet vert sans marque', bilanSujet('s', undefined, []), { echecs: [], connus: [] });
+  egal('sujet rouge sans marque', bilanSujet('s', undefined, ['[s] a']), { echecs: ['[s] a'], connus: [] });
+  egal('sujet rouge marqué', bilanSujet('s', T, ['[s] a', '[s] b']), { echecs: [], connus: [`[s] échec connu (${T}) : [s] a | [s] b`] });
+  egal('sujet vert marqué', bilanSujet('s', T, []), { echecs: [`[s] passe désormais : retirer la marque echecConnu (${T})`], connus: [] });
+  const dossier = new URL('../scripts/navigateur/', import.meta.url);
+  for (const f of readdirSync(dossier).filter((x) => x.endsWith('.mjs'))) {
+    for (const m of readFileSync(new URL(f, dossier), 'utf8').matchAll(/export\s+const\s+echecConnu\s*=\s*([^;\n]*)/g)) {
+      if (!/^'specs\/[\w-]+\/issues\/\d+-[\w-]+\.md'$/.test(m[1].trim())) throw new Error(`bancs navigateur : marque echecConnu de ${f} hors du motif 'specs/<spec>/issues/<NN>-<nom>.md' : ${m[1].trim()}`);
+    }
+  }
+  console.log('bancs navigateur : OK (règle de l\'échec connu, marques au bon format)');
+}
 // Commentaires de src/js : trois lignes au plus (agents/standards.md). Les anciens plus longs sont plafonnés comme les
 // attentes : le plafond ne fait que baisser, il suit le compte exact quand on en raccourcit un.
 {
