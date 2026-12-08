@@ -294,7 +294,8 @@ function ardoiseReader() {
         show(c.page, true); corriger(c);   // sans remonter en haut : la position de l'entrée est posée aussitôt
         if (y !== null) {
           scrollTo(0, y);
-          requestAnimationFrame(function () { if (Math.abs(scrollY - y) > 1) scrollTo(0, y); });
+          var h = location.hash;   // une navigation partie avant l'image suivante garde son défilement
+          requestAnimationFrame(function () { if (location.hash === h && Math.abs(scrollY - y) > 1) scrollTo(0, y); });
         } else if (!montrer(c.bloc, false)) scrollTo(0, 0);
       });
     }

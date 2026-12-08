@@ -34,7 +34,9 @@ if (!dansCadre) {
     goPage(a.page, true, true); corrigerAdresse(a);
     if (y !== null) {
       scrollTo(0, y);
-      requestAnimationFrame(function () { if (Math.abs(scrollY - y) > 1) scrollTo(0, y); });   // page encore trop courte au premier essai
+      // page encore trop courte au premier essai ; une navigation partie avant l'image suivante garde son défilement
+      var h = location.hash;
+      requestAnimationFrame(function () { if (location.hash === h && Math.abs(scrollY - y) > 1) scrollTo(0, y); });
     } else if (!(a.bloc && montrerBloc(a.bloc, false))) scrollTo(0, 0);
   });
 }

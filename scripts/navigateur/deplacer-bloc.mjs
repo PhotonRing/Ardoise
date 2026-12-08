@@ -101,7 +101,9 @@ export default async function ({ ecran, charger, evalue, cdp, mesure, echec }) {
   await jusqua(evalue, `${VISIBLE('s1')} && location.hash === '#pg-p2/s1'`);
   mesure();
   if (await evalue('window.ardoise.doc.pages.findIndex((p) => p.blocks.some((b) => b.id === "hd2"))') !== await evalue(`+document.querySelector('[aria-current="page"][data-pg]').getAttribute('data-pg')`)) echec('le lien n\'ouvre pas la page réelle de la section');
-  if (!(await evalue(VISIBLE('s1')))) echec('le lien n\'amène pas la section déplacée dans la fenêtre (édition)');
+  // s'il revient, le message dit où était la section (ticket banc-navigateur 03 : rattrapage de défilement périmé après Suivant)
+  if (!(await evalue(VISIBLE('s1')))) echec('le lien n\'amène pas la section déplacée dans la fenêtre (édition) : ' + JSON.stringify(await evalue(`(() => { const e = document.getElementById('b-s1') || document.querySelector('.blk[data-id="s1"]');
+    return { existe: !!e, cachee: !!e && e.offsetParent === null, haut: e ? Math.round(e.getBoundingClientRect().top) : null, scrollY: Math.round(scrollY), hauteurPage: document.documentElement.scrollHeight, innerHeight, hash: location.hash, focus: document.activeElement && (document.activeElement.className || document.activeElement.tagName) }; })()`)));
   if (await evalue('location.hash') !== '#pg-p2/s1') echec('adresse après le lien : ' + await evalue('location.hash') + ', attendu la page réelle #pg-p2/s1');
 
   // même lien dans l'export statique : la page qui contient la section s'affiche
